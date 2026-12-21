@@ -1,0 +1,5 @@
+# Build output (programs are published as GitHub Releases instead)
+out/
+build/
+.vs/
+*.exe

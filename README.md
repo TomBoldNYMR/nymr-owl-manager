@@ -1,0 +1,281 @@
+# NYMR Owl Manager
+
+A Windows desktop program for managing the NYMR Meeting Owls through the Owl Labs Nest.
+
+## What it does
+
+**1. Sign in.** The app opens the real Owl Labs Nest sign-in page inside its window. You sign
+in exactly as you would in your browser: password, MFA code, Google or SSO. Your password goes
+straight to Owl Labs. The app never sees it and never stores it.
+
+**2. Owl Manager screen.** As soon as the Nest has signed you in, the app switches to its own
+screen, styled like the Nest Devices page. Its purple bar is the window's title bar: drag it to
+move the window, double-click it to maximise, and use the minimise, maximise and close buttons on
+the right.
+
+- A table of every Owl: name, online/offline, type, serial number, software version, location
+  and IP address. **Offline Owls have a red status** and **Owls with an update waiting have an
+  orange "!"** next to their version. Problems are listed first.
+- Summary badges, for example `3 online  2 offline  1 update waiting  Needs attention`.
+- **Search** (Ctrl+F) filters the table. Typing `update` shows the Owls with an update waiting.
+- **Sorting:** click a column heading to sort by it, again to reverse, and a third time to put
+  problems first again.
+- **Changes since the last check:** for example "OWLTHREE went offline". If something got worse
+  while the app was in the background, its taskbar button flashes.
+- It checks the Owls again **every 15 minutes** while the app is open. Press **F5** to check now.
+
+**3. Click an Owl** to open its details panel: status, type, serial number (with Copy), software
+version, location and IP address (with Copy), plus:
+
+- **Update this Owl** (only when an update is waiting): opens that Owl's own page in the Nest and
+  rings the Nest's own Update button in orange. You press it to start the update. The app never
+  starts an update by itself. The Owl restarts while it updates, so don't do it during a meeting.
+  An offline Owl can't update until it's back online, so the button is greyed out for it.
+- **Open this Owl in the Nest:** for restarts, settings and anything else. Double-clicking an
+  Owl in the table does the same.
+- **Copy details:** copies everything about the Owl, for a ticket or an email.
+
+**4. Buttons**
+
+| Button | What it does |
+|---|---|
+| Refresh (the arrow next to "Showing 5 devices") | Checks every Owl in the Nest now. |
+| Weekly report | Opens the weekly report page (below) and checks the Owls so it shows fresh data. |
+| Open in Nest | Shows the Nest itself inside the app. Press **Back to Owl Manager** in the purple bar when you're done. |
+| Sign out | Signs you out of the Nest, clears the app's saved session and goes back to the sign-in page. |
+
+The Owl Manager screen only reads. It never changes Nest settings or starts updates. You make
+any changes yourself, in the Nest.
+
+**5. Weekly report.** One page, top to bottom:
+
+- **Owl status:** a verdict (All OK or Needs attention), counts of Owls, online, offline and
+  updates waiting, and what to do about each problem Owl.
+- **Weekly health check** (this replaces the old health-check sheet): a card for each room
+  (Reading Room, Park Street, Learning Centre, MIC). Each has the eight checks, a Pass / Fixed /
+  Fault result, the room's Owls and a "Faults found / fixed" note.
+  - Your answers save as you go, to `Documents\Owl Reports\Health checks.json`, so you can fill
+    the check in over the week. Use **‹ ›** to look back at earlier weeks.
+  - Pick each room's Owls once. From then on, **Owls online in Nest, firmware current** ticks
+    itself from the Nest, or says which Owl is offline or has an update waiting.
+  - Once a room PC has the room check installed (see "Room PCs" below), the card also shows the
+    week day by day: **Used** (with times; hover for each session), **Not used**, **No report**
+    (the PC was off) or **Off** at weekends. Four checks then tick themselves **from the room
+    PC**, or say what's wrong: kit in place, PC signed in / no pending restart / power-off locked,
+    Windows and Teams up to date, and TeamViewer. Pairing, the test call and the guidance card
+    are still yours to tick.
+- **Friday update to Chris:** a draft that fills itself in from the Owl status, the health
+  check and the room PCs (room use this week, and which PCs are locked on). Edit it as you
+  like; **Reset to draft** puts it back.
+
+Buttons on the report page:
+
+| Button | What it does |
+|---|---|
+| Copy Friday update | Copies the Friday update, ready to paste into your email. |
+| Print (Ctrl+P) | Prints the report, or saves it as a PDF from the print dialog. |
+| Save report | Saves the report as a styled page, `Documents\Owl Reports\Owl report <date>.html`, and opens it in your browser, ready to read, print or attach. |
+| Set up room PCs | Makes `Documents\Owl Reports\Room PC setup\Owl Setup.exe`, with this PC's name, the room key and your rooms inside it (see below). |
+
+## Installing with Owl Setup
+
+**Owl Setup.exe** is one installer for both kinds of PC. It's built next to `OwlManager.exe`
+and looks like Owl Manager. Double-click it: Windows asks for an administrator once, and it
+installs for everyone who uses the PC. Then choose:
+
+- **Manage Owls** installs Owl Manager in `C:\Program Files\NYMR Owl Manager`, adds it to the
+  Start menu for every user (and the desktop, if ticked), and adds a Windows Firewall rule so
+  the room PCs can reach it on port 48620 (work and private networks). When it's done,
+  **Open Owl Manager** starts it as the person signed in to Windows, not as the administrator.
+  Each person signs in to the Nest with their own account.
+- **Host Owl** installs the room check on a meeting-room PC (see **Room PCs** below). Only an
+  Owl Setup made by **Set up room PCs** can do this, because it carries the room key.
+
+Running Owl Setup again on a PC updates what's there: the button says **Update** when the PC
+has an older version. Close Owl Manager first; Owl Setup tells you if it's open.
+
+**Removing:** Settings > Apps > **NYMR Owl Manager** or **NYMR Owl Room Check** > Uninstall
+opens Owl Setup's remove screen. It lists what's removed and what's kept, and asks before it
+removes anything. Everyone's reports in `Documents\Owl Reports` are kept.
+
+**Room PCs send to one Owl Manager:** the PC that made their Owl Setup. Owl Manager on another
+PC sees the Owls in the Nest, but not the room checks.
+
+## Versions
+
+Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
+(now **1.3.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
+check update that's the same version or newer than theirs.
+
+## Changing the icon
+
+All three programs take their icon from one file, `src/owl.ico`. To change it, replace that
+file with your own `.ico` under the same name and rebuild. Include the sizes 16, 20, 24, 32,
+40, 48, 64, 128 and 256 pixels so it looks sharp everywhere: the taskbar, Start menu, desktop
+and File Explorer. Most icon editors can export all of these into one `.ico`.
+
+- **Owl Manager:** run the new Owl Setup on each Owl Manager PC. If the old icon still shows
+  on a pinned taskbar shortcut, unpin it and pin it again: Windows keeps its own copy of icons.
+- **Room PCs:** they get the new icon with their next update, but only if you also raise the
+  version in `src/version.h`.
+- The small owl drawn on the purple bar is separate: it's a drawing (SVG) in `src/ui.html` and
+  `src/setup/setup.html`, marked `class="logo"`. Change it there if you want them to match.
+
+## Room PCs
+
+**NYMR Owl Room Check** (`OwlRoomCheck.exe`, built next to `OwlManager.exe`) is a small
+program for each meeting-room PC that hosts an Owl. It starts with the PC, and every 15
+minutes checks the PC and its Owl and sends the day's results to Owl Manager on your PC.
+
+**Installing it:**
+
+1. In Owl Manager, open **Weekly report** and press **Set up room PCs**. A folder opens,
+   `Documents\Owl Reports\Room PC setup`, with **Owl Setup.exe** in it. It carries this PC's
+   name, the room key, the update key and your rooms.
+2. Copy **Owl Setup.exe** to a USB stick.
+3. On each room PC, double-click it and sign in as an administrator when Windows asks. Choose
+   **Host Owl**, pick the room and press **Install**. It installs to
+   `C:\Program Files\NYMR Owl Room Check`, adds a scheduled task that starts it with the PC,
+   checks once, and shows whether that check reached Owl Manager.
+4. Delete Owl Setup.exe from the room PC afterwards: it contains the room key.
+
+You need an administrator only for that one install. The check then runs as Windows' own
+system account, from start-up, whoever signs in (or nobody). Staff keep their normal accounts
+and never see a prompt. Its settings folder (`C:\ProgramData\NYMR Owl Room Check`) is open
+only to the system account and administrators, so staff can't read the key or change it.
+
+To remove it: Settings > Apps > **NYMR Owl Room Check** > Uninstall on the room PC.
+
+**Checking a room PC now.** Click an Owl to open its side panel. Under **Room PC checks** are
+the latest results from the PC in that Owl's room (pick the room under "Owls in this room" in
+the weekly report first). Press **Check now** next to a check, or **Check all now**. The room
+PC checks in with Owl Manager every 30 seconds, picks up the request, runs the check and sends
+the result back. If it doesn't answer within 90 seconds, the panel says so: the PC is probably
+off.
+
+**Devices list.** The **PC** column shows whether each Owl's room PC is **Logged in** or
+**Logged out** (hover for who and since when; click the Owl for more). **Location** shows the
+room you chose for the Owl. **IP Address** only appears when Owl Manager is started with
+**Run as administrator**; otherwise the IPs are left out of the screen, copied details and
+saved reports.
+
+**Update prompt.** When an Owl comes online (or a new update appears for an online Owl) and
+it has a software update waiting, Owl Manager asks "Update <Owl>?" and flashes its taskbar
+button if it isn't in front. **Update now** (or **Update this Owl** in the side panel) runs the
+update from Owl Manager: it opens the Owl's page in the Nest out of sight, presses its Update
+button (and the confirm button, if the Nest asks), then checks the Nest every 30 seconds. A
+progress line on the Devices page and in the side panel shows **Update started → Restarting →
+Back online on <version>**, and the taskbar flashes when it's done. If the Update button can't
+be found or is greyed out, or the Owl isn't back on a new version within 30 minutes, the line
+turns red with an **Open in Nest** button that shows the page with the Update button
+highlighted. **Not now** (or Esc) leaves it; you're asked again the
+next time that Owl comes back online. Owls already online with an update when Owl Manager
+opens aren't prompted; they show the orange **!** as before.
+
+**Never during a meeting.** If the room PC in the Owl's room has its camera or microphone in
+use, no update prompt is shown: you get a short message instead, and Owl Manager asks once
+the meeting has ended ("The meeting in MIC has finished…"). The side panel's Update button is
+held back in the same way. Room PCs report a call starting or ending straight away (room
+check 1.2.0.0 and later). If an Owl has no room set, or its room PC hasn't reported today,
+Owl Manager can't tell and the prompt says to check the room is free first.
+
+**Sign-outs.** The room check keeps running when nobody is signed in to the room PC. It
+notices a sign-out within about 10 seconds and tells Owl Manager straight away. Owl Manager
+then shows it under **Room PCs** on the Devices page ("OWLONE (Park Street) was signed out at
+17:42"), pops up a message, flashes its taskbar button if it isn't in front, and labels that
+room's Owls **PC signed out** until someone signs in again. A locked screen still counts as
+signed in. The times are also kept in the day's report.
+
+**Updates.** When you change the room check, rebuild, and keep the new `OwlRoomCheck.exe` next
+to `OwlManager.exe`. Each room PC notices at its next check-in that Owl Manager has a different
+copy, downloads it, swaps it in and restarts itself. Nobody needs to touch the PC or enter an
+administrator password. To be safe:
+
+- Owl Manager signs each update with a private key it made the first time it ran, kept in your
+  Windows account, encrypted by Windows. The install files carry the matching public key, and a
+  room PC only uses an update whose signature checks out. Nobody else on the network can make a
+  room PC run their program.
+- A room PC never goes back to an older version: raise the version in `src/version.h` when you
+  make a change (an unchanged version still updates if the file differs).
+- The side panel shows each PC's room check version, and "updating to …" while it catches up.
+- The signing key belongs to your Windows account on this PC. If you move Owl Manager to
+  another PC or account, it makes a new key, so reinstall the room check with a new Owl Setup
+  from **Set up room PCs**.
+
+**What it checks.** It only reads; it changes nothing on the room PC:
+
+- the Meeting Owl and Owl Bar show up as connected devices, with no problem reported;
+- who is signed in, whether Windows is waiting to restart, and whether the PC is locked on
+  (never sleeps, and the power button or Start menu can't shut it down);
+- when Windows last installed an update, and the Teams version and when it last updated;
+- whether TeamViewer is running, and free space on drive C:;
+- **whether the Owl was used:** Windows records when each app starts and stops using the camera
+  or microphone (Settings > Privacy > Camera). Each use counts as a session, for example
+  "Teams 09:30–11:02". A day with reports but no use is **Not used**.
+
+**How the results get to you.** The room PC connects to your PC by its network name on port
+48620 and sends a short text report with a key that only Owl Setup carries. Owl Manager must be
+open to receive it. If it isn't, the room PC keeps the results (in
+`C:\ProgramData\NYMR Owl Room Check`) and sends them when it can, for up to two weeks. Results
+are saved in `Documents\Owl Reports\Room checks`, one file for each room PC each day. Owl Setup
+adds the firewall rule; if you run Owl Manager from somewhere else, Windows may ask the first
+time whether to let it through: allow it on the domain or private network.
+
+**If you move Owl Manager to another PC**, press **Set up room PCs** there and run the new Owl
+Setup on each room PC, because Owl Setup names the PC to send to.
+
+**Antivirus.** Both programs are plain, unpacked Windows programs with NYMR's name in their
+version details. The room check never downloads or runs anything and never listens on the
+network. Antivirus software can still distrust a program it has never seen. To stop that for
+good, have IT sign both files with NYMR's code-signing certificate, or add
+`C:\Program Files\NYMR Owl Room Check` as an exclusion in FortiClient.
+
+## Staying signed in
+
+- **Your Nest session** is kept between launches (in `%LOCALAPPDATA%\NYMR Owl Manager`), as a
+  browser would. Most days you won't see the sign-in page at all. Press **Sign out** if you want
+  to sign in every time.
+- **Remember my login:** when you sign in with an email and password, the app's built-in Edge
+  browser offers to save them, just as Edge does. Next time it fills them in for you. They're
+  stored by Edge, encrypted for your Windows account. The app itself never reads them. Anyone
+  who signs in to Windows as you could use them, so lock your PC when you leave it. If you sign
+  in with Google or SSO, that provider remembers you instead.
+- **Keep me signed in** (a tick box on the purple bar of the sign-in page, on by default): the
+  Nest's sign-in normally ends when the app closes, because its cookies are the kind a browser
+  throws away on closing. With this ticked, the app keeps them for 30 days and opens straight to
+  your Owls, with no sign-in page. They stay in the app's own browser data for your Windows
+  account. **Sign out** deletes them; untick the box to go back to signing in every time. The
+  Nest itself can still end a sign-in sooner (for example after a password change), and then
+  the sign-in page comes back as before.
+- **Forget saved password** (on the purple bar of the sign-in page) removes the saved email and
+  password. **Sign out** doesn't remove them.
+
+If the Nest session ends, the app goes back to the sign-in page by itself.
+
+## Building it (one-off, about 20 minutes, mostly downloading)
+
+You need **Visual Studio 2022 Community** (free):
+
+1. Install Visual Studio 2022 Community from visualstudio.microsoft.com. In the installer, tick
+   **Desktop development with C++**. It includes CMake and the Windows SDK.
+2. Unzip this folder somewhere, for example `Documents\OwlManager`.
+3. In Visual Studio: **File > Open > Folder...** and choose the folder. Visual Studio sees
+   `CMakeLists.txt` and sets up the project. The first time, it downloads the Microsoft WebView2
+   SDK from NuGet, so you need to be online.
+4. In the toolbar, choose the **x64-Release** configuration, then **Build > Build All**.
+5. The programs are in `out\build\x64-Release\` (or `out\build\x64-Release\Release\` if you
+   build from the command line). Run **Owl Setup.exe** from there and choose **Manage Owls**.
+   The build also makes `OwlSetupStub.exe` (the installer with nothing inside) and `owlpack.exe`
+   (which puts the programs inside it); you don't need either.
+
+The app uses the Microsoft Edge WebView2 Runtime, which is already part of Windows 10 and 11.
+If the app says it's missing, install the "Evergreen" WebView2 Runtime from Microsoft.
+
+If your PC blocks NuGet downloads, ask IT to allow `www.nuget.org` for the first build.
+
+## If the Owl table stays empty
+
+The app reads the Nest Devices page as it looks today (December 2026). If Owl Labs redesigns
+that page, the table may stay empty or miss the update warning, and the status line at the
+bottom of the window says so. Send the message to Claude and the code can be adjusted.
