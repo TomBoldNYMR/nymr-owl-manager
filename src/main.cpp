@@ -35,6 +35,7 @@
 #include <knownfolders.h>
 #include <bcrypt.h>
 #include <dpapi.h>
+#include <taskschd.h>
 #include <wrl.h>
 
 #include <algorithm>
@@ -48,6 +49,7 @@
 #include <vector>
 
 #include "WebView2.h"
+#include "github.h"
 #include "version.h"
 
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -134,6 +136,16 @@ std::wstring g_pressQueued;    // waiting for a check of the Nest to finish firs
 bool g_pressScriptRun = false;
 
 bool g_keepSignedIn = true;  // Keep me signed in (see KeepSignInCookies)
+
+// Owl Manager's own updates, from GitHub (see "Owl Manager updates" further down).
+std::wstring g_appLatest;   // a newer version on GitHub, e.g. "1.4.0" ("" when this is the newest)
+std::wstring g_appNotes;    // what's new in it
+std::wstring g_appPhase;    // "", starting, downloading, ready, installing, current, failed
+std::wstring g_appMessage;  // what the update is doing, for the screen
+bool g_appAsked = false;        // the "update available" box has been shown for g_appLatest
+bool g_canSelfUpdate = false;   // installed by Owl Setup, which set up the updater
+bool g_appChecking = false;
+bool g_justUpdated = false;     // the updater reopened this copy (--updated)
 
 void PushState();
 void KeepSignInCookies();
@@ -419,6 +431,10 @@ void PushState() {
   json += L",\"version\":\"" OWL_VERSION_WSTR L"\"";
   json += L",\"keepSignedIn\":";
   json += g_keepSignedIn ? L"true" : L"false";
+  json += L",\"appUpdate\":{\"latest\":" + JsonString(g_appLatest) + L",\"notes\":" + JsonString(g_appNotes) +
+          L",\"phase\":" + JsonString(g_appPhase) + L",\"message\":" + JsonString(g_appMessage) +
+          L",\"canInstall\":" + (g_canSelfUpdate ? L"true" : L"false") + L",\"asked\":" + (g_appAsked ? L"true" : L"false") +
+          L",\"checking\":" + (g_appChecking ? L"true" : L"false") + L"}";
   json += L",\"maximized\":";
   json += IsZoomed(g_main) ? L"true" : L"false";
   json += L",\"checking\":";
@@ -1658,6 +1674,278 @@ void HookWebViewEvents() {
       &token);
 }
 
+// ---------------------------------------------------------------- Owl Manager updates
+// New versions of Owl Manager are GitHub Releases (src/github.h). Owl Manager looks for one
+// when it opens and every 6 hours, and asks before installing it. Installing runs the
+// "NYMR Owl Manager Updater" task that Owl Setup set up when an administrator installed Owl
+// Manager. It runs as the system account, so nobody needs to be an administrator: it
+// downloads the release, installs it only if it carries the signature made on the
+// publisher's PC (OwlManager.exe --sign), then reopens Owl Manager. It writes how it's
+// getting on to update\status.txt in the install folder, which Owl Manager watches.
+
+const UINT_PTR kAppUpdateCheckTimer = 4;
+const UINT kAppUpdateFirstCheckMs = 15 * 1000;
+const UINT kAppUpdateCheckMs = 6 * 60 * 60 * 1000;
+const UINT_PTR kAppUpdateStatusTimer = 5;
+const UINT kAppUpdateStatusMs = 2000;
+const UINT_PTR kAppUpdateCloseTimer = 6;
+const UINT WM_APP_APPUPDATE = WM_APP + 3;  // the check of GitHub finished
+
+struct AppUpdateCheck {
+  bool ok = false, manual = false;
+  std::wstring tag, notes, error;
+};
+
+FILETIME g_appStarted = {};     // when this copy opened
+FILETIME g_updateAsked = {};    // when this copy started the updater
+FILETIME g_statusSeen = {};
+
+std::wstring ExeDir() {
+  wchar_t path[MAX_PATH * 2];
+  const DWORD n = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+  const std::wstring self(path, n);
+  return self.substr(0, self.find_last_of(L'\\'));
+}
+
+std::wstring HresultText(HRESULT hr) {
+  wchar_t* buf = nullptr;
+  FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
+                 static_cast<DWORD>(hr), 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr);
+  std::wstring s = buf ? buf : L"";
+  LocalFree(buf);
+  while (!s.empty() && (s.back() == L'\n' || s.back() == L'\r' || s.back() == L' ' || s.back() == L'.')) s.pop_back();
+  wchar_t code[16];
+  swprintf_s(code, L"0x%08X", static_cast<unsigned>(hr));
+  return s.empty() ? std::wstring(L"error ") + code : s;
+}
+
+// Owl Setup's updater task, if this PC has it and this account may run it.
+HRESULT UpdaterTask(ComPtr<IRegisteredTask>& task) {
+  ComPtr<ITaskService> service;
+  HRESULT hr = CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&service));
+  if (FAILED(hr)) return hr;
+  VARIANT empty;
+  VariantInit(&empty);
+  hr = service->Connect(empty, empty, empty, empty);
+  if (FAILED(hr)) return hr;
+  ComPtr<ITaskFolder> folder;
+  BSTR root = SysAllocString(L"\\");
+  hr = service->GetFolder(root, &folder);
+  SysFreeString(root);
+  if (FAILED(hr)) return hr;
+  BSTR name = SysAllocString(owl::kUpdateTask);
+  hr = folder->GetTask(name, &task);
+  SysFreeString(name);
+  return hr;
+}
+
+// Is this the copy Owl Setup installed (Program Files\NYMR Owl Manager), with its updater?
+bool DetectSelfUpdate() {
+  PWSTR pf = nullptr;
+  std::wstring installDir;
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &pf)) && pf) installDir = std::wstring(pf) + L"\\NYMR Owl Manager";
+  CoTaskMemFree(pf);
+  if (installDir.empty() || _wcsicmp(ExeDir().c_str(), installDir.c_str()) != 0) return false;
+  ComPtr<IRegisteredTask> task;
+  return SUCCEEDED(UpdaterTask(task)) && task;
+}
+
+std::wstring PlainVersion(const std::wstring& tag) {
+  return !tag.empty() && (tag[0] == L'v' || tag[0] == L'V') ? tag.substr(1) : tag;
+}
+
+// Asks GitHub for the newest release, on a worker thread.
+void CheckForAppUpdate(bool manual) {
+  if (g_appChecking) return;
+  g_appChecking = true;
+  if (manual) PushState();
+  std::thread([manual] {
+    auto* r = new AppUpdateCheck;
+    r->manual = manual;
+    owl::Release release;
+    r->ok = owl::LatestRelease(release, r->error);
+    r->tag = release.tag;
+    r->notes = release.notes;
+    if (!PostMessageW(g_main, WM_APP_APPUPDATE, 0, reinterpret_cast<LPARAM>(r))) delete r;
+  }).detach();
+}
+
+void OnAppUpdateChecked(AppUpdateCheck* r) {
+  g_appChecking = false;
+  const bool newer = r->ok && owl::VersionNumber(r->tag) > owl::VersionNumber(OWL_VERSION_WSTR);
+  if (newer) {
+    const std::wstring version = PlainVersion(r->tag);
+    if (version != g_appLatest) g_appAsked = false;  // a version not asked about yet
+    g_appLatest = version;
+    g_appNotes = r->notes;
+    if (!g_appAsked && GetForegroundWindow() != g_main) {
+      FLASHWINFO fw = {sizeof(fw), g_main, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0};
+      FlashWindowEx(&fw);
+    }
+  } else if (r->manual) {
+    Toast(r->ok ? L"Owl Manager is up to date (version " OWL_VERSION_WSTR L")."
+                : L"Couldn't check for updates: " + r->error + L".");
+  }
+  delete r;
+  PushState();
+}
+
+void StartAppUpdate() {
+  if (g_appLatest.empty() || g_appPhase == L"starting" || g_appPhase == L"downloading" || g_appPhase == L"ready" ||
+      g_appPhase == L"installing") {
+    return;
+  }
+  if (!g_canSelfUpdate) {  // not installed by Owl Setup: download it from GitHub instead
+    ShellExecuteW(nullptr, L"open", owl::ReleasesPage().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return;
+  }
+  ComPtr<IRegisteredTask> task;
+  HRESULT hr = UpdaterTask(task);
+  ComPtr<IRunningTask> running;
+  VARIANT empty;
+  VariantInit(&empty);
+  if (SUCCEEDED(hr)) hr = task->Run(empty, &running);
+  if (FAILED(hr)) {
+    g_appPhase = L"failed";
+    g_appMessage = L"Couldn't start the updater (" + HresultText(hr) +
+                   L"). Ask an administrator to run Owl Setup on this PC once more.";
+  } else {
+    GetSystemTimeAsFileTime(&g_updateAsked);
+    g_appPhase = L"starting";
+    g_appMessage = L"Starting the update to " + g_appLatest + L"\u2026";
+  }
+  PushState();
+}
+
+// Follows the updater through update\status.txt (lines: state=, version=, message=).
+void PollUpdateStatus() {
+  const std::wstring path = ExeDir() + L"\\update\\status.txt";
+  WIN32_FILE_ATTRIBUTE_DATA a;
+  if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return;
+  if (CompareFileTime(&a.ftLastWriteTime, &g_statusSeen) == 0) return;
+  g_statusSeen = a.ftLastWriteTime;
+  if (CompareFileTime(&a.ftLastWriteTime, &g_appStarted) <= 0) return;  // from before this copy opened
+  const std::wstring text = owl::Widen(ReadBytes(path));
+  std::wstring state, version, message;
+  size_t start = 0;
+  while (start < text.size()) {
+    size_t end = text.find(L'\n', start);
+    if (end == std::wstring::npos) end = text.size();
+    std::wstring line = text.substr(start, end - start);
+    if (!line.empty() && line.back() == L'\r') line.pop_back();
+    if (StartsWith(line, L"state=")) state = line.substr(6);
+    else if (StartsWith(line, L"version=")) version = line.substr(8);
+    else if (StartsWith(line, L"message=")) message = line.substr(8);
+    start = end + 1;
+  }
+  if (state == L"installing") {  // every copy of Owl Manager on this PC closes, so its files can be replaced
+    g_appPhase = L"installing";
+    g_appMessage = L"Installing Owl Manager " + version + L". It will close and reopen by itself in a moment.";
+    PushState();
+    SetTimer(g_main, kAppUpdateCloseTimer, 2500, nullptr);
+    return;
+  }
+  // The rest only matters to the copy that started this update.
+  if (g_updateAsked.dwHighDateTime == 0 && g_updateAsked.dwLowDateTime == 0) return;
+  if (CompareFileTime(&a.ftLastWriteTime, &g_updateAsked) < 0) return;
+  if (state == L"checking" || state == L"downloading") {
+    g_appPhase = L"downloading";
+    g_appMessage = L"Downloading Owl Manager " + (version.empty() ? g_appLatest : version) + L" from GitHub\u2026";
+  } else if (state == L"ready") {
+    g_appPhase = L"ready";
+    g_appMessage = L"Downloaded, and its signature checks out. Installing\u2026";
+  } else if (state == L"current") {
+    g_appPhase = L"current";
+    g_appMessage = message.empty() ? L"This PC already has the newest Owl Manager." : message;
+  } else if (state == L"failed") {
+    g_appPhase = L"failed";
+    g_appMessage = message.empty() ? L"The update didn't work." : message;
+  } else {
+    return;
+  }
+  PushState();
+}
+
+// ---- Publishing a release (run on the publisher's PC; see tools\release.ps1)
+
+std::string HexA(const BYTE* data, size_t size) {
+  std::string out;
+  for (wchar_t c : Hex(data, size)) out += static_cast<char>(c);
+  return out;
+}
+
+bool WriteAllBytes(const std::wstring& path, const std::string& data) {
+  HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return false;
+  DWORD written = 0;
+  const bool ok = WriteFile(f, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) && written == data.size();
+  CloseHandle(f);
+  return ok;
+}
+
+// OwlManager.exe --sign <file>: writes <file>.sig, the signature Owl Setup checks.
+int SignFile(const std::wstring& path) {
+  LoadSigningKey();
+  if (!g_signKey) return 2;
+  std::string bytes = ReadBytes(path);
+  if (bytes.empty()) return 3;
+  BYTE hash[32], sig[64];
+  ULONG len = 0;
+  if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, reinterpret_cast<PUCHAR>(bytes.data()),
+                                 static_cast<ULONG>(bytes.size()), hash, 32)) ||
+      !BCRYPT_SUCCESS(BCryptSignHash(g_signKey, nullptr, hash, 32, sig, sizeof(sig), &len, 0)) || len != 64) {
+    return 4;
+  }
+  return WriteAllBytes(path + L".sig", HexA(sig, 64) + "\n") ? 0 : 5;
+}
+
+// OwlManager.exe --export-update-key <file>: writes src\release_key.h, the public half of
+// this account's signing key (the one the room PCs already trust), for building Owl Setup.
+int ExportReleaseKey(const std::wstring& path) {
+  LoadSigningKey();
+  if (!g_signKey || g_updateKeyHex.empty()) return 2;
+  std::string key;
+  for (wchar_t c : g_updateKeyHex) key += static_cast<char>(c);
+  const std::string header =
+      "// The public half of the key that signs Owl Manager releases, made on the publisher's PC with\n"
+      "// OwlManager.exe --export-update-key. Owl Setup only installs an update from GitHub if it was\n"
+      "// signed with the matching private key, which never leaves that PC.\n"
+      "#pragma once\n"
+      "#define OWL_RELEASE_KEY L\"" + key + "\"\n";
+  return WriteAllBytes(path, header) ? 0 : 3;
+}
+
+// OwlManager.exe --test-update <report file>: checks GitHub and the newest release's
+// signature the way the updater does, without installing anything.
+int TestUpdate(const std::wstring& reportPath) {
+  std::wstring report = L"this version: " OWL_VERSION_WSTR L"\nrelease key built in: ";
+  report += owl::HaveReleaseKey() ? L"yes\n" : L"no\n";
+  owl::Release release;
+  std::wstring error;
+  int code = 0;
+  if (!owl::LatestRelease(release, error)) {
+    report += L"latest release: couldn't read (" + error + L")\n";
+    code = 2;
+  } else {
+    report += L"latest release: " + release.tag + L"\n";
+    std::string exe, sig;
+    std::wstring e1, e2;
+    const bool got = owl::HttpGet(owl::AssetUrl(release.tag, owl::kSetupAsset), exe, e1) &&
+                     owl::HttpGet(owl::AssetUrl(release.tag, std::wstring(owl::kSetupAsset) + L".sig"), sig, e2, 4096);
+    if (!got) {
+      report += L"download: failed (" + e1 + e2 + L")\n";
+      code = 3;
+    } else {
+      report += L"download: " + std::to_wstring(exe.size()) + L" bytes\n";
+      const bool ok = owl::VerifyRelease(exe, owl::Widen(sig));
+      report += std::wstring(L"signature: ") + (ok ? L"good" : L"NOT VALID") + L"\n";
+      if (!ok) code = 4;
+    }
+  }
+  WriteAllBytes(reportPath, Utf8(report));
+  return code;
+}
+
 // Buttons on the app's screen and title bar.
 void HandleUiCommand(const std::wstring& cmd) {
   // Window buttons and "Forget saved password" work before signing in.
@@ -1665,6 +1953,22 @@ void HandleUiCommand(const std::wstring& cmd) {
   if (cmd == L"max") { ShowWindow(g_main, IsZoomed(g_main) ? SW_RESTORE : SW_MAXIMIZE); return; }
   if (cmd == L"close") { PostMessageW(g_main, WM_CLOSE, 0, 0); return; }
   if (cmd == L"forgetlogin") { ForgetSavedLogin(); return; }
+  // Owl Manager's own updates work whether or not you're signed in to the Nest.
+  if (cmd == L"appupdate:install") { StartAppUpdate(); return; }
+  if (cmd == L"appupdate:check") { CheckForAppUpdate(true); return; }
+  if (cmd == L"appupdate:asked") { g_appAsked = true; return; }
+  if (cmd == L"appupdate:download") {
+    ShellExecuteW(nullptr, L"open", owl::ReleasesPage().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return;
+  }
+  if (cmd == L"appupdate:dismiss") {
+    if (g_appPhase == L"failed" || g_appPhase == L"current") {
+      g_appPhase.clear();
+      g_appMessage.clear();
+      PushState();
+    }
+    return;
+  }
   if (cmd == L"keepsignedin:1" || cmd == L"keepsignedin:0") {
     SetKeepSignedIn(cmd.back() == L'1');
     PushState();
@@ -1730,6 +2034,10 @@ void HookUiEvents() {
               PushState();
               SendHealth();
               SendRooms();
+              if (g_justUpdated) {
+                g_justUpdated = false;
+                Toast(L"Owl Manager has been updated to version " OWL_VERSION_WSTR L".");
+              }
             } else {
               HandleUiCommand(cmd);
             }
@@ -1865,6 +2173,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       LoadKeepSignedIn();
       StartRoomReceiver();
       CreateWebView();
+      // Owl Manager's own updates: watch the updater, and look on GitHub soon after opening.
+      GetSystemTimeAsFileTime(&g_appStarted);
+      g_canSelfUpdate = DetectSelfUpdate();
+      SetTimer(hwnd, kAppUpdateStatusTimer, kAppUpdateStatusMs, nullptr);
+      SetTimer(hwnd, kAppUpdateCheckTimer, kAppUpdateFirstCheckMs, nullptr);
+      return 0;
+
+    case WM_APP_APPUPDATE:  // GitHub answered
+      OnAppUpdateChecked(reinterpret_cast<AppUpdateCheck*>(lParam));
       return 0;
 
     case WM_APP_ROOMCHECK:  // a room PC sent its results
@@ -1922,6 +2239,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       return 0;
     }
     case WM_TIMER:
+      if (wParam == kAppUpdateCheckTimer) {
+        SetTimer(hwnd, kAppUpdateCheckTimer, kAppUpdateCheckMs, nullptr);  // then every 6 hours
+        CheckForAppUpdate(false);
+        return 0;
+      }
+      if (wParam == kAppUpdateStatusTimer) {
+        PollUpdateStatus();
+        return 0;
+      }
+      if (wParam == kAppUpdateCloseTimer) {  // the updater is about to replace this program
+        KillTimer(hwnd, kAppUpdateCloseTimer);
+        DestroyWindow(hwnd);
+        return 0;
+      }
       if (wParam == kRefreshTimeoutTimer) {
         KillTimer(hwnd, kRefreshTimeoutTimer);
         if (!g_pressing.empty()) {
@@ -1944,6 +2275,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_DESTROY:
       KillTimer(hwnd, kAutoRefreshTimer);
       KillTimer(hwnd, kUpdatePollTimer);
+      KillTimer(hwnd, kAppUpdateCheckTimer);
+      KillTimer(hwnd, kAppUpdateStatusTimer);
       StopRoomReceiver();
       if (g_uiController) g_uiController->Close();
       if (g_controller) g_controller->Close();
@@ -1963,6 +2296,21 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+
+  // Publishing commands (no window), and the updater's note that it reopened us.
+  {
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    std::vector<std::wstring> args(argv, argv + argc);
+    LocalFree(argv);
+    for (size_t i = 1; i < args.size(); ++i) {
+      const bool hasValue = i + 1 < args.size();
+      if (args[i] == L"--sign" && hasValue) return SignFile(args[i + 1]);
+      if (args[i] == L"--export-update-key" && hasValue) return ExportReleaseKey(args[i + 1]);
+      if (args[i] == L"--test-update" && hasValue) return TestUpdate(args[i + 1]);
+      if (args[i] == L"--updated") g_justUpdated = true;
+    }
+  }
 
   g_barBrush = CreateSolidBrush(kBarColour);  // the resize strip above the purple bar
 

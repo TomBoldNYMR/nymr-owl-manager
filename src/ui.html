@@ -348,6 +348,13 @@
   .ask p { font-size: 14.5px; line-height: 1.5; margin: 14px 0 12px; }
   .ask .notice { margin-bottom: 0; }
   .ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .ask .notes { white-space: pre-wrap; max-height: 170px; overflow: auto; font-size: 13px; color: #44444c;
+                background: #f6f6fa; border-radius: 8px; padding: 8px 10px; }
+  button.ver { background: none; border: 0; color: inherit; font: inherit; font-size: 11.5px; cursor: pointer;
+               padding: 2px 7px; border-radius: 999px; app-region: no-drag; -webkit-app-region: no-drag; }
+  button.ver:hover { background: rgba(255,255,255,.16); opacity: 1; }
+  button.ver.new { background: #fbbf24; color: #1e1b4b; opacity: 1; font-weight: 700; }
+  .upd.appupd .who { min-width: 0; }
   .toast {
     position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%) translateY(20px);
     background: #26262b; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13.5px;
@@ -367,7 +374,7 @@
       <path d="M12.6 18.5 L14 20.3 L15.4 18.5 Z" fill="#5b5cf6"/>
     </svg>
     <div class="brand">NYMR</div>
-    <div class="app-name">Owl Manager <span class="ver" id="appVersion"></span></div>
+    <div class="app-name">Owl Manager <button class="ver" id="appVersion" title="Check for a new version of Owl Manager"></button></div>
 
     <!-- Sign-in view -->
     <span class="bar-text" data-view="signin">&nbsp;&middot;&nbsp; Sign in to the Owl Labs Nest</span>
@@ -426,6 +433,16 @@
       </div>
     </div>
 
+    <div class="updbox" id="appBoxWrap">
+      <div class="upd appupd" id="appBox" hidden>
+        <span class="who">Owl Manager</span>
+        <span class="msg" id="appMsg"></span>
+        <button class="btn primary" id="appBoxBtn">Update now</button>
+        <button class="icon-btn x" id="appBoxX" title="Dismiss">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+    </div>
     <div class="updbox" id="updBox" hidden></div>
 
     <div class="changes pcalerts" id="pcAlerts" hidden>
@@ -554,6 +571,20 @@
 
   <div class="toast" id="toast"></div>
 
+  <!-- Asks whether to install a new version of Owl Manager itself, from GitHub. -->
+  <div class="ask-scrim" id="appScrim" hidden>
+    <div class="ask" role="dialog" aria-modal="true" aria-labelledby="appTitle">
+      <h2 id="appTitle"></h2>
+      <div class="small" id="appSub"></div>
+      <p id="appText"></p>
+      <div class="notes" id="appNotes"></div>
+      <div class="ask-actions">
+        <button class="btn" id="appNo">Later</button>
+        <button class="btn primary" id="appYes">Update now</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Asks whether to update an Owl that came online with an update waiting. -->
   <div class="ask-scrim" id="upScrim" hidden>
     <div class="ask" role="dialog" aria-modal="true" aria-labelledby="upTitle">
@@ -648,7 +679,10 @@
   function renderBar() {
     document.body.className = 'view-' + state.view;
     $('keepSignedIn').checked = state.keepSignedIn !== false;
-    $('appVersion').textContent = state.version ? 'v' + state.version : '';
+    var au = state.appUpdate || {};
+    $('appVersion').textContent = (state.version ? 'v' + state.version : '') + (au.latest ? ' \u00b7 v' + au.latest + ' available' : '');
+    $('appVersion').classList.toggle('new', !!au.latest);
+    $('appVersion').title = au.latest ? 'Install Owl Manager ' + au.latest : 'Check for a new version of Owl Manager';
     var barView = state.view === 'manager' && page === 'report' ? 'report' : state.view;
     Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (n) {
       n.hidden = n.getAttribute('data-view').split(' ').indexOf(barView) < 0;
@@ -1808,8 +1842,63 @@
     $('upScrim').hidden = true;
   }
 
+  // ---------- Owl Manager's own updates (from GitHub) ----------
+  var APP_BUSY = ['starting', 'downloading', 'ready', 'installing'];
+  function showAppAsk() {
+    var au = state.appUpdate || {};
+    if (!au.latest) return;
+    au.asked = true;
+    $('appTitle').textContent = 'Owl Manager ' + au.latest + ' is available';
+    $('appSub').textContent = 'You have version ' + state.version + '.';
+    $('appText').textContent = au.canInstall
+      ? 'Update now? Owl Manager closes, installs the new version and opens again by itself, in about a minute. Nobody needs to be an administrator.'
+      : 'This copy wasn\u2019t installed with Owl Setup, so it can\u2019t update itself. Download the new Owl Setup from GitHub?';
+    $('appNotes').textContent = au.notes || '';
+    $('appNotes').hidden = !au.notes;
+    $('appYes').textContent = au.canInstall ? 'Update now' : 'Download';
+    $('appScrim').hidden = false;
+    $('appYes').focus();
+    send('appupdate:asked');
+  }
+  function startAppUpdate() {
+    var au = state.appUpdate || {};
+    $('appScrim').hidden = true;
+    send(au.canInstall ? 'appupdate:install' : 'appupdate:download');
+  }
+  function renderAppUpdate() {
+    var au = state.appUpdate || {};
+    var busy = APP_BUSY.indexOf(au.phase) >= 0;
+    var show = !!(au.latest || au.phase === 'failed' || au.phase === 'current');
+    $('appBox').hidden = !show;
+    if (show) {
+      $('appBox').className = 'upd appupd' + (au.phase === 'failed' ? ' failed' : au.phase === 'current' ? ' done' : '');
+      $('appMsg').textContent = au.message || ('Version ' + au.latest + ' is available.' +
+        (au.canInstall ? '' : ' This copy wasn\u2019t installed with Owl Setup, so download the new Owl Setup from GitHub.'));
+      $('appBoxBtn').hidden = busy || !au.latest || au.phase === 'current';
+      $('appBoxBtn').textContent = !au.canInstall ? 'Download' : (au.phase === 'failed' ? 'Try again' : 'Update now');
+      $('appBoxX').hidden = busy || !(au.phase === 'failed' || au.phase === 'current');
+    }
+    // Ask once for each new version, when nothing else is being asked.
+    if (au.latest && !au.asked && !au.phase && !askingFor && state.view === 'manager' && $('appScrim').hidden) showAppAsk();
+  }
+  $('appYes').addEventListener('click', startAppUpdate);
+  $('appNo').addEventListener('click', function () { $('appScrim').hidden = true; });
+  $('appBoxBtn').addEventListener('click', startAppUpdate);
+  $('appBoxX').addEventListener('click', function () { send('appupdate:dismiss'); });
+  $('appVersion').addEventListener('click', function () {
+    if ((state.appUpdate || {}).latest) showAppAsk(); else { toast('Checking for a new version\u2026'); send('appupdate:check'); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!$('appScrim').hidden && e.key === 'Escape') {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      $('appScrim').hidden = true;
+    }
+  }, true);
+
   function render() {
     renderBar();
+    renderAppUpdate();
     $('devicesPage').hidden = page !== 'devices';
     $('reportPage').hidden = page !== 'report';
     $('keys').textContent = page === 'report'
