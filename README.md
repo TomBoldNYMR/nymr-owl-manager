@@ -104,9 +104,40 @@ PC sees the Owls in the Nest, but not the room checks.
 ## Versions
 
 Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
-(now **1.3.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+(now **1.4.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
 Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
 check update that's the same version or newer than theirs.
+
+## Updates from GitHub
+
+Installed copies of Owl Manager check
+[the GitHub releases](https://github.com/TomBoldNYMR/nymr-owl-manager/releases) when they open
+and every 6 hours. When there's a newer version they ask **"Owl Manager 1.4.1 is available"**.
+**Update now** closes Owl Manager, installs the new version and opens it again, in about a
+minute, with no administrator needed. Clicking the version on the purple bar checks straight away.
+
+- **How it installs without an administrator:** Owl Setup (Manage Owls) sets up a Windows task,
+  *NYMR Owl Manager Updater*, that runs as the system account. Anyone signed in may start it,
+  but it can only do one thing: download the newest release and install it.
+- **Signatures:** it only installs a release signed with the key in your Owl Manager on your
+  PC, which is the same key the room PCs trust. Owl Setup has the public half built in
+  (`src/release_key.h`). Someone who got into the GitHub account still couldn't push a program
+  to the PCs. It never installs an older version.
+- **PCs on 1.3.0 or older** have no updater: run the new Owl Setup on them once.
+- **Copies not installed with Owl Setup** (e.g. the build folder) say an update is available and
+  offer to download it.
+- **If you move to another PC,** your signing key stays on the old one. Run
+  `OwlManager.exe --export-update-key src\release_key.h` there first, or plan to reinstall
+  every PC with a new Owl Setup.
+
+**To publish a new version** (on your PC, in your own PowerShell, from the project folder):
+
+1. Raise the version in `src/version.h` and close Owl Manager.
+2. Only before the first release: `out\build\x64-Release\Release\OwlManager.exe --export-update-key src\release_key.h`
+3. `powershell -ExecutionPolicy Bypass -File tools\release.ps1`: builds and signs, making
+   `dist\OwlSetup.exe` and `dist\OwlSetup.exe.sig`.
+4. On GitHub, **Releases > Draft a new release**, tag `v1.4.1` (the new version), write what's
+   new (Owl Manager shows it), attach both files from `dist`, and **Publish**.
 
 ## Changing the icon
 

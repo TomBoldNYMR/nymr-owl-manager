@@ -30,7 +30,7 @@ target_include_directories(OwlManager PRIVATE
 
 target_link_libraries(OwlManager PRIVATE
   "${webview2_SOURCE_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib"
-  ole32 shell32 user32 gdi32 advapi32 comctl32 version ws2_32 bcrypt crypt32)
+  ole32 oleaut32 shell32 user32 gdi32 advapi32 comctl32 version ws2_32 bcrypt crypt32 winhttp taskschd)
 
 target_compile_definitions(OwlManager PRIVATE UNICODE _UNICODE NOMINMAX)
 # The C++ runtime is built in, so other PCs need nothing else installed.
@@ -71,7 +71,7 @@ target_include_directories(OwlSetupStub PRIVATE
   "${webview2_SOURCE_DIR}/build/native/include")
 target_link_libraries(OwlSetupStub PRIVATE
   "${webview2_SOURCE_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib"
-  ole32 oleaut32 shell32 user32 gdi32 advapi32 version uuid)
+  ole32 oleaut32 shell32 user32 gdi32 advapi32 version uuid bcrypt winhttp taskschd wtsapi32 userenv)
 target_compile_definitions(OwlSetupStub PRIVATE UNICODE _UNICODE NOMINMAX)
 if(MSVC)
   target_compile_options(OwlSetupStub PRIVATE /W4 /EHsc /utf-8)
