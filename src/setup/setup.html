@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NYMR Owl Setup</title>
+<style>
+  :root {
+    --purple: #5b5cf6; --purple-dark: #4748e0; --purple-soft: #ececfd;
+    --bg: #f5f5f6; --card: #fff; --text: #1b1b1f; --muted: #6b6b73; --line: #e7e7ea;
+    --green: #1e9440; --green-bg: #dcf5e1; --red: #c62f2b; --red-bg: #fde2e2;
+    --amber-bg: #fff2e2; --amber-text: #a8570f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+         font-size: 14.5px; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .topbar { flex: none; height: 48px; background: var(--purple); color: #fff; display: flex; align-items: center;
+            padding-left: 16px; gap: 10px; app-region: drag; -webkit-app-region: drag; }
+  .topbar button { app-region: no-drag; -webkit-app-region: no-drag; }
+  .logo { width: 26px; height: 26px; flex: none; }
+  .brand { font-weight: 800; font-size: 19px; letter-spacing: -0.3px; }
+  .app-name { margin-left: 4px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.35); font-size: 14px; opacity: .92; }
+  .ver { font-size: 11.5px; font-weight: 500; opacity: .7; margin-left: 4px; }
+  .spacer { flex: 1; }
+  .winbtn { width: 46px; height: 100%; border: none; background: transparent; color: #fff; display: flex; align-items: center; justify-content: center; }
+  .winbtn:hover { background: rgba(255,255,255,.16); }
+  .winbtn.close:hover { background: #e81123; }
+  .winbtn svg { width: 10px; height: 10px; }
+
+  main { flex: 1; padding: 26px 34px 0; overflow: auto; }
+  h1 { margin: 0; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-size: 28px; font-weight: 600; letter-spacing: -0.4px; }
+  .lead { margin: 6px 0 20px; color: var(--muted); }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .choice { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 18px 18px 16px;
+            display: flex; flex-direction: column; gap: 8px; color: inherit; transition: border-color .12s, box-shadow .12s; }
+  .choice:hover:not(:disabled) { border-color: #c9c9fb; }
+  .choice.on { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(91,92,246,.15); }
+  .choice:disabled { cursor: default; opacity: .6; }
+  .choice .art { width: 46px; height: 46px; border-radius: 12px; background: var(--purple-soft); display: flex; align-items: center; justify-content: center; }
+  .choice .art svg { width: 28px; height: 28px; }
+  .choice h2 { margin: 4px 0 0; font-size: 17px; font-weight: 600; }
+  .choice p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+  .tag { align-self: flex-start; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; background: var(--purple-soft); color: var(--purple-dark); }
+  .tag.warn { background: var(--amber-bg); color: var(--amber-text); }
+
+  .options { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .row label.k { width: 120px; color: var(--muted); font-size: 13.5px; flex: none; }
+  select { flex: 1; padding: 7px 10px; border: 1px solid #d4d4dc; border-radius: 8px; background: #fff; }
+  .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--purple); margin: 0; }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .note.warn { color: var(--amber-text); }
+
+  footer { flex: none; display: flex; align-items: center; gap: 10px; padding: 16px 34px 20px; }
+  footer .note { flex: 1; }
+  .btn { border: 1px solid #d4d4dc; background: #fff; color: var(--text); border-radius: 999px; padding: 8px 20px; font-weight: 600; font-size: 14px; }
+  .btn:hover:not(:disabled) { background: #f4f4f8; }
+  .btn.primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--purple-dark); }
+  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .steps li { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .dot { width: 20px; height: 20px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 700; }
+  .dot.run { border: 2.5px solid var(--purple-soft); border-top-color: var(--purple); animation: spin .8s linear infinite; }
+  .dot.ok { background: var(--green); }
+  .dot.bad { background: var(--red); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .log { margin-top: 14px; background: #1e1b4b; color: #e4e4ff; border-radius: 10px; padding: 10px 14px; font: 12.5px/1.5 Consolas, monospace;
+         max-height: 130px; overflow: auto; white-space: pre-wrap; user-select: text; }
+  .banner { border-radius: 12px; padding: 14px 16px; margin-top: 16px; font-size: 14px; line-height: 1.45; }
+  .banner.ok { background: var(--green-bg); color: #14532d; }
+  .banner.bad { background: var(--red-bg); color: #7f1d1d; }
+  .rm-head { display: flex; gap: 16px; align-items: flex-start; }
+  .rm-art { width: 52px; height: 52px; border-radius: 14px; background: var(--red-bg); color: var(--red); flex: none;
+            display: flex; align-items: center; justify-content: center; }
+  .rm-art svg { width: 26px; height: 26px; }
+  .rm-head .lead { margin-bottom: 18px; }
+  .rm-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .rm-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .rm-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+  .rm-label.bad { color: var(--red); }
+  .rm-label.ok { color: var(--green); }
+  .rm-card ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; }
+  .big-ok { width: 56px; height: 56px; border-radius: 50%; background: var(--green); color: #fff; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+  .big-ok svg { width: 28px; height: 28px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="1" y="1" width="62" height="62" rx="14" fill="#fff"/>
+      <path d="M12 13 L24 21 L40 21 L52 13 C55 25 54 40 51 47 C46 53 38 57 32 57 C26 57 18 53 13 47 C10 40 9 25 12 13 Z" fill="#5b5cf6"/>
+      <circle cx="22" cy="32" r="10" fill="#fff"/><circle cx="42" cy="32" r="10" fill="#fff"/>
+      <circle cx="22" cy="32" r="5.5" fill="#1e1b4b"/><circle cx="42" cy="32" r="5.5" fill="#1e1b4b"/>
+      <path d="M28.5 40 L35.5 40 L32 47 Z" fill="#f59e0b"/>
+    </svg>
+    <div class="brand">NYMR</div>
+    <div class="app-name">Owl Setup <span class="ver" id="ver"></span></div>
+    <div class="spacer"></div>
+    <button class="winbtn" id="min" title="Minimise"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+    <button class="winbtn close" id="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1.1"/></svg></button>
+  </div>
+
+  <!-- 1. Choose -->
+  <main id="pgChoose" hidden>
+    <h1>Set up this PC</h1>
+    <div class="lead" id="chooseLead">What does this PC do? Setup installs for everyone who uses it, so you only need the administrator sign-in this once.</div>
+    <div class="choices">
+      <button class="choice" id="cHost">
+        <div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="#5b5cf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="9.5" cy="10" r="1.6"/><circle cx="14.5" cy="10" r="1.6"/></svg></div>
+        <h2>Host Owl</h2>
+        <p>This is a meeting-room PC with a Meeting Owl plugged in. Installs the room check: it starts with the PC, checks the room and sends the results to Owl Manager.</p>
+        <span class="tag" id="hostTag" hidden></span>
+      </button>
+      <button class="choice" id="cManage">
+        <div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="#5b5cf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 8h18M7 12h4M7 14.5h7"/><path d="M9 21h6"/></svg></div>
+        <h2>Manage Owls</h2>
+        <p>This PC runs Owl Manager: see every Owl in the Nest, update them, and get the room PCs' checks and weekly report.</p>
+        <span class="tag" id="manageTag" hidden></span>
+      </button>
+    </div>
+
+    <div class="options" id="optHost" hidden>
+      <div class="row"><label class="k" for="room">Room</label><select id="room"></select></div>
+      <div class="note" id="hostNote"></div>
+    </div>
+    <div class="options" id="optHostMissing" hidden>
+      <div class="note warn">This copy of Owl Setup doesn't have the key the room PCs need, so it can't set up a Host Owl. In Owl Manager, open <strong>Weekly report</strong> and press <strong>Set up room PCs</strong>: that makes an Owl Setup with the key in it.</div>
+    </div>
+    <div class="options" id="optManage" hidden>
+      <label class="check"><input type="checkbox" id="desktop" checked> Put an Owl Manager shortcut on the desktop</label>
+      <div class="note">Installs to C:\Program Files\NYMR Owl Manager, adds it to the Start menu for every user, and lets the room PCs reach it through Windows Firewall. Each person signs in to the Nest with their own account.</div>
+    </div>
+  </main>
+
+  <!-- 2. Remove -->
+  <main id="pgRemove" hidden>
+    <div class="rm-head">
+      <div class="rm-art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
+      <div>
+        <h1 id="removeTitle"></h1>
+        <div class="lead" id="removeLead"></div>
+      </div>
+    </div>
+    <div class="rm-cols">
+      <div class="rm-card">
+        <div class="rm-label bad">Removed</div>
+        <ul id="rmGone"></ul>
+      </div>
+      <div class="rm-card">
+        <div class="rm-label ok">Kept</div>
+        <ul id="rmKept"></ul>
+      </div>
+    </div>
+    <div class="note" style="margin-top:14px" id="rmAgain"></div>
+  </main>
+
+  <!-- 3. Working / done -->
+  <main id="pgWork" hidden>
+    <div id="doneIcon" class="big-ok" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h1 id="workTitle"></h1>
+    <ul class="steps" id="steps"></ul>
+    <div class="banner" id="result" hidden></div>
+    <div class="log" id="log" hidden></div>
+  </main>
+
+  <footer>
+    <div class="note" id="footNote"></div>
+    <button class="btn" id="bCancel">Cancel</button>
+    <button class="btn primary" id="bGo" disabled>Install</button>
+  </footer>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var info = null, choice = null, busy = false, finished = false;
+  function send(s) { window.chrome.webview.postMessage(s); }
+
+  function page(id) { ['pgChoose', 'pgRemove', 'pgWork'].forEach(function (p) { $(p).hidden = p !== id; }); }
+
+  function init(i) {
+    info = i;
+    $('ver').textContent = 'v' + i.version;
+    if (i.mode === 'remove-manager' || i.mode === 'remove-host') {
+      page('pgRemove');
+      var host = i.mode === 'remove-host';
+      $('removeTitle').textContent = host ? 'Remove the room check?' : 'Remove Owl Manager?';
+      $('removeLead').textContent = host
+        ? 'This PC will stop checking ' + (i.installed.host && i.installed.host.room ? i.installed.host.room : 'the room') + ' and sending results to Owl Manager.'
+        : 'Owl Manager ' + (i.installed.manager ? 'v' + i.installed.manager + ' ' : '') + 'is removed for everyone who uses this PC.';
+      var gone = host
+        ? ['The room check program', 'Its start-up task', 'This PC\u2019s saved check results', 'Its entry in Settings \u203a Apps']
+        : ['Owl Manager and the room check copy it serves', 'Start menu and desktop shortcuts', 'Its Windows Firewall rule', 'Its entry in Settings \u203a Apps'];
+      var kept = host
+        ? ['Everything Owl Manager already received', 'The Meeting Owl and its settings', 'Teams, TeamViewer and other apps']
+        : ['Everyone\u2019s reports in Documents\\Owl Reports', 'The Meeting Owls and the Nest', 'Room PCs\u2019 room checks (they wait and resend)'];
+      [['rmGone', gone], ['rmKept', kept]].forEach(function (p) {
+        $(p[0]).textContent = '';
+        p[1].forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $(p[0]).appendChild(li); });
+      });
+      $('rmAgain').textContent = 'To put it back later, run Owl Setup again.';
+      $('bGo').textContent = 'Remove';
+      $('bGo').className = 'btn danger';
+      $('bGo').disabled = false;
+      return;
+    }
+    page('pgChoose');
+    var cfg = i.config;
+    if (!i.complete) {
+      $('chooseLead').textContent = 'This copy of Owl Setup is incomplete. Build it again, or use the Owl Setup.exe that Owl Manager makes.';
+      $('cHost').disabled = $('cManage').disabled = true;
+      return;
+    }
+    if (i.installed.host) tag('hostTag', 'Installed' + (i.installed.host.room ? ' for ' + i.installed.host.room : '') + ' \u00b7 v' + i.installed.host.version);
+    if (i.installed.manager) tag('manageTag', 'Installed \u00b7 v' + i.installed.manager + (i.installed.manager !== i.version ? ' \u2192 updates to v' + i.version : ''));
+    if (cfg) {
+      var sel = $('room');
+      cfg.rooms.forEach(function (r) {
+        var o = document.createElement('option'); o.value = o.textContent = r; sel.appendChild(o);
+      });
+      if (i.installed.host && cfg.rooms.indexOf(i.installed.host.room) >= 0) sel.value = i.installed.host.room;
+      $('hostNote').textContent = 'Sends its checks to Owl Manager on ' + cfg.manager + '. Pick the room this PC is in.';
+    }
+    // Pick the likely choice: whichever is already installed here.
+    pick(i.installed.host && cfg ? 'host' : i.installed.manager ? 'manage' : null);
+  }
+  function tag(id, text) { $(id).textContent = text; $(id).hidden = false; }
+
+  function pick(c) {
+    choice = c;
+    $('cHost').classList.toggle('on', c === 'host');
+    $('cManage').classList.toggle('on', c === 'manage');
+    $('optHost').hidden = c !== 'host' || !info.config;
+    $('optHostMissing').hidden = c !== 'host' || !!info.config;
+    $('optManage').hidden = c !== 'manage';
+    var again = (c === 'host' && info.installed.host) || (c === 'manage' && info.installed.manager);
+    $('bGo').textContent = again ? 'Install again' : 'Install';
+    if (c === 'manage' && info.installed.manager && info.installed.manager !== info.version) $('bGo').textContent = 'Update';
+    if (c === 'host' && info.installed.host && info.installed.host.version !== info.version) $('bGo').textContent = 'Update';
+    $('bGo').disabled = !c || (c === 'host' && !info.config);
+  }
+  $('cHost').addEventListener('click', function () { pick('host'); });
+  $('cManage').addEventListener('click', function () { pick('manage'); });
+
+  // After the work: what each footer button does ('open', 'close' or 'back').
+  var goAfter = null, cancelAfter = null;
+  function after(what) {
+    if (what === 'back') {
+      finished = false; goAfter = cancelAfter = null;
+      $('bCancel').textContent = 'Cancel'; $('bCancel').hidden = false;
+      if (info.mode === 'install') { $('bGo').className = 'btn primary'; page('pgChoose'); pick(choice); } else { init(info); }
+    } else {
+      send(what);
+    }
+  }
+
+  $('bGo').addEventListener('click', function () {
+    if (finished) { after(goAfter); return; }
+    if (busy) return;
+    busy = true;
+    $('steps').textContent = ''; $('log').textContent = ''; $('log').hidden = true; $('result').hidden = true; $('doneIcon').hidden = true;
+    page('pgWork');
+    $('bGo').disabled = true; $('bCancel').disabled = true;
+    if (info.mode === 'remove-manager') { $('workTitle').textContent = 'Removing Owl Manager\u2026'; send('remove:manager'); }
+    else if (info.mode === 'remove-host') { $('workTitle').textContent = 'Removing the room check\u2026'; send('remove:host'); }
+    else if (choice === 'host') { $('workTitle').textContent = 'Setting up this PC as a Host Owl\u2026'; send('install:host:' + $('room').value); }
+    else { $('workTitle').textContent = 'Installing Owl Manager\u2026'; send('install:manage:' + ($('desktop').checked ? '1' : '0')); }
+  });
+  $('bCancel').addEventListener('click', function () {
+    if (busy) return;
+    after(finished ? cancelAfter : 'close');
+  });
+  $('min').addEventListener('click', function () { send('min'); });
+  $('close').addEventListener('click', function () { if (!busy) send('close'); });
+
+  var current = null;
+  function step(text) {
+    if (current) { current.querySelector('.dot').className = 'dot ok'; current.querySelector('.dot').textContent = '\u2713'; }
+    var li = document.createElement('li');
+    var d = document.createElement('span'); d.className = 'dot run';
+    li.appendChild(d); li.appendChild(document.createTextNode(text));
+    $('steps').appendChild(li);
+    current = li;
+  }
+  function log(line) {
+    var l = $('log'); l.hidden = false;
+    l.textContent += (l.textContent ? '\n' : '') + line;
+    l.scrollTop = l.scrollHeight;
+  }
+  function done(m) {
+    busy = false; finished = true;
+    if (current) {
+      var d = current.querySelector('.dot');
+      d.className = 'dot ' + (m.ok ? 'ok' : 'bad'); d.textContent = m.ok ? '\u2713' : '!';
+      current = null;
+    }
+    $('workTitle').textContent = m.title;
+    $('doneIcon').hidden = !m.ok;
+    $('result').hidden = false;
+    $('result').className = 'banner ' + (m.ok ? 'ok' : 'bad');
+    $('result').textContent = m.message;
+    $('bCancel').disabled = false;
+    $('bGo').disabled = false;
+    $('bGo').className = 'btn primary';
+    if (m.ok && m.open) {
+      goAfter = 'open'; $('bGo').textContent = 'Open Owl Manager';
+      cancelAfter = 'close'; $('bCancel').textContent = 'Close'; $('bCancel').hidden = false;
+    } else if (m.ok) {
+      goAfter = 'close'; $('bGo').textContent = 'Close';
+      $('bCancel').hidden = true;
+    } else {
+      goAfter = 'close'; $('bGo').textContent = 'Close';
+      cancelAfter = 'back'; $('bCancel').textContent = 'Back'; $('bCancel').hidden = false;
+    }
+  }
+
+  window.__test = { init: init, step: step, log: log, done: done };
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', function (e) {
+      var m = e.data;
+      if (m.type === 'init') init(m);
+      else if (m.type === 'step') step(m.text);
+      else if (m.type === 'log') log(m.text);
+      else if (m.type === 'done') done(m);
+    });
+    send('ready');
+  } else {
+    send = function () {};  // previewing the page on its own
+  }
+})();
+</script>
+</body>
+</html>

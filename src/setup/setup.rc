@@ -1,0 +1,38 @@
+// The Owl Setup screen (loaded in setup.cpp as resource 101).
+101 RCDATA "setup.html"
+
+// The owl icon.
+1 ICON "../owl.ico"
+
+// Version details shown in the file's Properties and to antivirus software.
+#include <winres.h>
+#include "../version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION OWL_VERSION_NUM
+ PRODUCTVERSION OWL_VERSION_NUM
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080904b0"
+    BEGIN
+      VALUE "CompanyName", "North Yorkshire Moors Railway"
+      VALUE "FileDescription", "NYMR Owl Setup (installs Owl Manager or the Owl room check)"
+      VALUE "FileVersion", OWL_VERSION_STR
+      VALUE "InternalName", "OwlSetup"
+      VALUE "LegalCopyright", "North Yorkshire Moors Railway"
+      VALUE "OriginalFilename", "Owl Setup.exe"
+      VALUE "ProductName", "NYMR Owl Manager"
+      VALUE "ProductVersion", OWL_VERSION_STR
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x809, 1200
+  END
+END
