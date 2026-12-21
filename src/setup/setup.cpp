@@ -12,6 +12,14 @@
 //
 // Both are listed in Settings > Apps; removing them runs "Owl Setup.exe --remove manager|host".
 //
+// Updates (Manage Owls): installing also sets up the "NYMR Owl Manager Updater" task, which
+// runs as the system account whenever Owl Manager asks it to (any signed-in user may start
+// it, nothing else). It runs "Owl Setup.exe --self-update": that downloads the newest GitHub
+// release (src/github.h), checks its signature against the release key built in here, and
+// runs the new Owl Setup with --apply-update, which closes Owl Manager, installs the new
+// files and opens Owl Manager again for whoever had it open. No window is shown; progress
+// goes to <install folder>\update\status.txt for Owl Manager to show.
+//
 // The programs it installs are resources inside it, added after the build by owlpack
 // (pack.cpp) and, for Owl Setups made by Owl Manager, by Owl Manager itself:
 //   201 RCDATA  OwlManager.exe        202 RCDATA  OwlRoomCheck.exe
@@ -26,14 +34,19 @@
 #include <shobjidl.h>
 #include <exdisp.h>
 #include <netfw.h>
+#include <taskschd.h>
 #include <tlhelp32.h>
+#include <userenv.h>
+#include <wtsapi32.h>
 #include <wrl.h>
 
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "WebView2.h"
+#include "github.h"
 #include "version.h"
 
 using Microsoft::WRL::Callback;
@@ -390,6 +403,76 @@ bool OpenAsDesktopUser(const std::wstring& exe) {
   return SUCCEEDED(hr);
 }
 
+// ---------------------------------------------------------------- the updater task
+
+// Who may do what with the task: the system account and administrators everything, any
+// signed-in user only see it and start it (which is all Owl Manager does).
+const wchar_t kUpdaterSddl[] = L"D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;AU)";
+
+std::wstring XmlEscape(const std::wstring& s) {
+  std::wstring o;
+  for (wchar_t c : s) {
+    if (c == L'&') o += L"&amp;";
+    else if (c == L'<') o += L"&lt;";
+    else if (c == L'>') o += L"&gt;";
+    else if (c == L'"') o += L"&quot;";
+    else o += c;
+  }
+  return o;
+}
+
+HRESULT TaskFolder(ComPtr<ITaskFolder>& folder) {
+  ComPtr<ITaskService> service;
+  HRESULT hr = CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&service));
+  if (FAILED(hr)) return hr;
+  VARIANT empty;
+  VariantInit(&empty);
+  hr = service->Connect(empty, empty, empty, empty);
+  if (FAILED(hr)) return hr;
+  BSTR root = SysAllocString(L"\\");
+  hr = service->GetFolder(root, &folder);
+  SysFreeString(root);
+  return hr;
+}
+
+HRESULT RegisterUpdaterTask(const std::wstring& setupExe) {
+  const std::wstring xml =
+      L"<?xml version=\"1.0\" encoding=\"UTF-16\"?>"
+      L"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">"
+      L"<RegistrationInfo><Author>NYMR IT</Author><Description>NYMR Owl Manager Updater: when Owl Manager asks, "
+      L"downloads the newest Owl Manager from GitHub, installs it only if it carries the NYMR release signature, and "
+      L"reopens Owl Manager. Remove Owl Manager in Settings &gt; Apps to remove this too.</Description></RegistrationInfo>"
+      L"<Principals><Principal id=\"Author\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>"
+      L"<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><AllowStartOnDemand>true</AllowStartOnDemand>"
+      L"<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"
+      L"<ExecutionTimeLimit>PT30M</ExecutionTimeLimit><Priority>7</Priority></Settings>"
+      L"<Actions Context=\"Author\"><Exec><Command>\"" + XmlEscape(setupExe) + L"\"</Command><Arguments>--self-update</Arguments></Exec></Actions>"
+      L"</Task>";
+  ComPtr<ITaskFolder> folder;
+  HRESULT hr = TaskFolder(folder);
+  if (FAILED(hr)) return hr;
+  VARIANT empty, sddl;
+  VariantInit(&empty);
+  VariantInit(&sddl);
+  sddl.vt = VT_BSTR;
+  sddl.bstrVal = SysAllocString(kUpdaterSddl);
+  BSTR name = SysAllocString(owl::kUpdateTask), body = SysAllocString(xml.c_str());
+  ComPtr<IRegisteredTask> task;
+  hr = folder->RegisterTask(name, body, TASK_CREATE_OR_UPDATE, empty, empty, TASK_LOGON_SERVICE_ACCOUNT, sddl, &task);
+  SysFreeString(name);
+  SysFreeString(body);
+  VariantClear(&sddl);
+  return hr;
+}
+
+void DeleteUpdaterTask() {
+  ComPtr<ITaskFolder> folder;
+  if (FAILED(TaskFolder(folder))) return;
+  BSTR name = SysAllocString(owl::kUpdateTask);
+  folder->DeleteTask(name, 0);
+  SysFreeString(name);
+}
+
 // ---------------------------------------------------------------- the work
 
 void InstallManager(bool desktop) {
@@ -433,9 +516,21 @@ void InstallManager(bool desktop) {
   Step(L"Listing it in Settings > Apps");
   WriteArp(kArpManager, L"NYMR Owl Manager", dir, exe, L"manager", L"");
 
+  Step(L"Setting up updates from GitHub");
+  const HRESULT task = RegisterUpdaterTask(dir + L"\\" + kSetupName);
+  if (FAILED(task)) {
+    Log(L"Couldn't set up the updater (" + ErrorText(static_cast<DWORD>(task)) + L"). Owl Manager will still say when "
+        L"there's a new version, and you can install it with Owl Setup.");
+  } else if (!owl::HaveReleaseKey()) {
+    Log(L"This Owl Setup has no release key built in, so the updater won't install anything until a version that has one is installed.");
+  } else {
+    Log(L"Owl Manager will offer new versions from github.com/" + std::wstring(owl::kRepo) +
+        L" and install them without an administrator, only if they carry the NYMR release signature.");
+  }
+
   Done(true, L"Owl Manager is installed",
        L"Everyone on this PC can open it from the Start menu. Each person signs in to the Nest with their own account; "
-       L"from then on it remembers them.",
+       L"from then on it remembers them. New versions install themselves when you say yes.",
        true);
 }
 
@@ -540,14 +635,19 @@ void RemoveManager() {
     Done(false, L"Owl Manager is open", L"Close Owl Manager (for everyone signed in to this PC), then press Back and Remove again.");
     return;
   }
-  Step(L"Removing the shortcuts and firewall rule");
+  Step(L"Removing the shortcuts, firewall rule and updater");
   DeleteFileW(StartMenuLink().c_str());
   DeleteFileW(DesktopLink().c_str());
   FirewallRule(exe, false);
+  DeleteUpdaterTask();
   Step(L"Removing Owl Manager from " + dir);
   RemoveFile(exe);
   RemoveFile(dir + L"\\OwlRoomCheck.exe");
   RemoveFile(dir + L"\\" + kSetupName);
+  for (const wchar_t* old : {L"\\OwlManager.exe.old", L"\\OwlRoomCheck.exe.old", L"\\Owl Setup.exe.old"}) RemoveFile(dir + old);
+  RemoveFile(dir + L"\\update\\OwlSetup.exe");
+  RemoveFile(dir + L"\\update\\status.txt");
+  RemoveDir(dir + L"\\update");
   RemoveDir(dir);
   RegDeleteTreeW(HKEY_LOCAL_MACHINE, kArpManager);
   Done(true, L"Owl Manager has been removed", L"Saved reports in each person's Documents\\Owl Reports folder are still there.");
@@ -567,6 +667,232 @@ void RemoveHost() {
   RemoveDir(dir);
   RegDeleteTreeW(HKEY_LOCAL_MACHINE, kArpHost);
   Done(true, L"The room check has been removed", L"This PC no longer checks the room or sends results to Owl Manager.");
+}
+
+// ---------------------------------------------------------------- updating from GitHub
+// Run by the updater task as the system account; no window. See the top of this file.
+
+std::wstring UpdateDir() { return ManagerDir() + L"\\update"; }
+
+// What the updater is doing, for Owl Manager to show (lines: state=, version=, message=).
+void WriteStatus(const std::wstring& state, const std::wstring& version, std::wstring message = L"") {
+  for (wchar_t& c : message) {
+    if (c == L'\n' || c == L'\r') c = L' ';
+  }
+  SHCreateDirectoryExW(nullptr, UpdateDir().c_str(), nullptr);
+  const std::wstring text = L"state=" + state + L"\nversion=" + version + L"\nmessage=" + message + L"\n";
+  const int n = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+  std::string utf8(n, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), utf8.data(), n, nullptr, nullptr);
+  DWORD error = 0;
+  WriteFileBytes(UpdateDir() + L"\\status.txt", reinterpret_cast<const BYTE*>(utf8.data()), static_cast<DWORD>(utf8.size()), error);
+}
+
+std::string ReadAll(const std::wstring& path) {
+  std::string data;
+  HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return data;
+  LARGE_INTEGER size = {};
+  if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < 64 * 1024 * 1024) {
+    data.resize(static_cast<size_t>(size.QuadPart));
+    DWORD read = 0;
+    if (!ReadFile(f, data.data(), static_cast<DWORD>(data.size()), &read, nullptr) || read != data.size()) data.clear();
+  }
+  CloseHandle(f);
+  return data;
+}
+
+struct RunningCopy {
+  DWORD pid, session;
+};
+
+// Each running copy of an installed program, for any user, and the Windows session it's in.
+std::vector<RunningCopy> RunningCopies(const std::wstring& exePath) {
+  std::vector<RunningCopy> out;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return out;
+  const std::wstring name = exePath.substr(exePath.find_last_of(L'\\') + 1);
+  PROCESSENTRY32W pe = {sizeof(pe)};
+  for (BOOL more = Process32FirstW(snap, &pe); more; more = Process32NextW(snap, &pe)) {
+    if (_wcsicmp(pe.szExeFile, name.c_str()) != 0) continue;
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+    if (!p) continue;
+    wchar_t path[MAX_PATH * 2];
+    DWORD n = static_cast<DWORD>(std::size(path));
+    DWORD session = 0;
+    if (QueryFullProcessImageNameW(p, 0, path, &n) && _wcsicmp(path, exePath.c_str()) == 0 &&
+        ProcessIdToSessionId(pe.th32ProcessID, &session)) {
+      out.push_back({pe.th32ProcessID, session});
+    }
+    CloseHandle(p);
+  }
+  CloseHandle(snap);
+  return out;
+}
+
+// Writes a program file even if the old one is still running: Windows lets a running
+// program be renamed, so it's moved aside and removed (now, or at the next restart).
+bool PutProgram(const std::wstring& path, const BYTE* data, DWORD size, DWORD& error) {
+  if (WriteFileBytes(path, data, size, error)) return true;
+  const std::wstring old = path + L".old";
+  DeleteFileW(old.c_str());
+  if (!MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    error = GetLastError();
+    return false;
+  }
+  if (!WriteFileBytes(path, data, size, error)) {
+    MoveFileExW(old.c_str(), path.c_str(), 0);  // put the old one back
+    return false;
+  }
+  if (!DeleteFileW(old.c_str())) MoveFileExW(old.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+  return true;
+}
+
+// Opens Owl Manager again for the person signed in to a Windows session, as them.
+void OpenForSession(DWORD session, const std::wstring& exe) {
+  HANDLE token = nullptr;
+  if (!WTSQueryUserToken(session, &token)) return;
+  void* env = nullptr;
+  if (!CreateEnvironmentBlock(&env, token, FALSE)) env = nullptr;
+  STARTUPINFOW si = {sizeof(si)};
+  wchar_t desktop[] = L"winsta0\\default";
+  si.lpDesktop = desktop;
+  const std::wstring dir = exe.substr(0, exe.find_last_of(L'\\'));
+  PROCESS_INFORMATION pi = {};
+  // Out of the updater task's job if Windows allows, so closing the task can't close it.
+  for (DWORD extra : {static_cast<DWORD>(CREATE_BREAKAWAY_FROM_JOB), 0ul}) {
+    std::wstring cmd = Quote(exe) + L" --updated";
+    if (CreateProcessAsUserW(token, exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT | extra, env,
+                             dir.c_str(), &si, &pi)) {
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+      break;
+    }
+  }
+  if (env) DestroyEnvironmentBlock(env);
+  CloseHandle(token);
+}
+
+// --self-update: the installed Owl Setup looks for a newer, signed release and hands over to it.
+int SelfUpdate() {
+  const std::wstring dir = ManagerDir(), upd = UpdateDir();
+  SHCreateDirectoryExW(nullptr, upd.c_str(), nullptr);
+  for (const wchar_t* old : {L"\\OwlManager.exe.old", L"\\OwlRoomCheck.exe.old", L"\\Owl Setup.exe.old"}) {
+    DeleteFileW((dir + old).c_str());  // left from the last update, if it couldn't go then
+  }
+  WriteStatus(L"checking", L"");
+  if (!owl::HaveReleaseKey()) {
+    WriteStatus(L"failed", L"", L"This copy of Owl Manager was built without the NYMR release key, so it can't install updates. "
+                                L"Install the newest Owl Setup from GitHub on this PC once.");
+    return 2;
+  }
+  owl::Release release;
+  std::wstring error;
+  if (!owl::LatestRelease(release, error)) {
+    WriteStatus(L"failed", L"", L"Couldn't check GitHub: " + error + L". Check this PC can reach github.com, then try again.");
+    return 3;
+  }
+  const std::wstring version = release.tag.size() > 1 && (release.tag[0] == L'v' || release.tag[0] == L'V') ? release.tag.substr(1) : release.tag;
+  if (owl::VersionNumber(release.tag) <= owl::VersionNumber(OWL_VERSION_WSTR)) {
+    WriteStatus(L"current", OWL_VERSION_WSTR, L"This PC already has Owl Manager " OWL_VERSION_WSTR L", the newest version. "
+                                              L"If Owl Manager shows an older one, close it and open it again.");
+    return 0;
+  }
+  WriteStatus(L"downloading", version);
+  std::string exe, sig;
+  std::wstring e1, e2;
+  if (!owl::HttpGet(owl::AssetUrl(release.tag, owl::kSetupAsset), exe, e1) ||
+      !owl::HttpGet(owl::AssetUrl(release.tag, std::wstring(owl::kSetupAsset) + L".sig"), sig, e2, 4096)) {
+    WriteStatus(L"failed", version, L"Couldn't download Owl Manager " + version + L" from GitHub: " + e1 + e2 + L".");
+    return 4;
+  }
+  if (!owl::VerifyRelease(exe, owl::Widen(sig))) {
+    WriteStatus(L"failed", version, L"The download of Owl Manager " + version +
+                                        L" isn't signed with the NYMR release key, so it wasn't installed.");
+    return 5;
+  }
+  const std::wstring next = upd + L"\\OwlSetup.exe";
+  DWORD werr = 0;
+  if (!WriteFileBytes(next, reinterpret_cast<const BYTE*>(exe.data()), static_cast<DWORD>(exe.size()), werr)) {
+    WriteStatus(L"failed", version, L"Couldn't save the download: " + ErrorText(werr) + L".");
+    return 6;
+  }
+  // Never go back to an older version, even a signed one.
+  const std::wstring inside = FileVersion(next);
+  if (owl::VersionNumber(inside) <= owl::VersionNumber(OWL_VERSION_WSTR)) {
+    DeleteFileW(next.c_str());
+    WriteStatus(L"failed", version, L"The download is version " + inside + L", which isn't newer than this one, so it wasn't installed.");
+    return 7;
+  }
+  WriteStatus(L"ready", version);
+
+  STARTUPINFOW si = {sizeof(si)};
+  PROCESS_INFORMATION pi = {};
+  std::wstring cmd = Quote(next) + L" --apply-update";
+  if (!CreateProcessW(next.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, upd.c_str(), &si, &pi)) {
+    WriteStatus(L"failed", version, L"Couldn't start the new Owl Setup: " + ErrorText(GetLastError()) + L".");
+    return 8;
+  }
+  WaitForSingleObject(pi.hProcess, 25 * 60 * 1000);
+  DWORD code = 1;
+  GetExitCodeProcess(pi.hProcess, &code);
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  DeleteFileW(next.c_str());
+  return static_cast<int>(code);
+}
+
+// --apply-update: the new Owl Setup (from update\OwlSetup.exe) installs itself over the old one.
+int ApplyUpdate() {
+  const std::wstring dir = ManagerDir(), exe = dir + L"\\OwlManager.exe";
+  // Note who has Owl Manager open, to open it for them again afterwards.
+  std::set<DWORD> sessions;
+  for (const RunningCopy& r : RunningCopies(exe)) sessions.insert(r.session);
+  // Owl Manager closes itself when it sees this. Give it a minute, then close it.
+  WriteStatus(L"installing", OWL_VERSION_WSTR);
+  for (int i = 0; i < 60 && !RunningCopies(exe).empty(); ++i) Sleep(1000);
+  for (const RunningCopy& r : RunningCopies(exe)) {
+    HANDLE p = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, r.pid);
+    if (p) {
+      TerminateProcess(p, 0);
+      WaitForSingleObject(p, 5000);
+      CloseHandle(p);
+    }
+  }
+
+  const BYTE* data = nullptr;
+  DWORD size = 0, error = 0;
+  std::wstring failed;
+  if (!Resource(kResManager, data, size) || !PutProgram(exe, data, size, error)) {
+    failed = L"OwlManager.exe";
+  } else if (!Resource(kResRoomCheck, data, size) || !PutProgram(dir + L"\\OwlRoomCheck.exe", data, size, error)) {
+    failed = L"OwlRoomCheck.exe";
+  } else {
+    const std::string self = ReadAll(SelfPath());
+    const std::wstring setup = dir + L"\\" + kSetupName;
+    if (self.empty() || !PutProgram(setup, reinterpret_cast<const BYTE*>(self.data()), static_cast<DWORD>(self.size()), error)) {
+      failed = kSetupName;
+    } else if (g_hasCfg) {  // never leave a room key in the install folder
+      HANDLE u = BeginUpdateResourceW(setup.c_str(), FALSE);
+      if (u) {
+        UpdateResourceW(u, RT_RCDATA, MAKEINTRESOURCEW(kResConfig), MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL), nullptr, 0);
+        EndUpdateResourceW(u, FALSE);
+      }
+    }
+  }
+  if (!failed.empty()) {
+    WriteStatus(L"failed", OWL_VERSION_WSTR, L"Couldn't replace " + failed + L" (" + ErrorText(error) +
+                                                 L"). Run Owl Setup on this PC as an administrator to finish the update.");
+    for (DWORD s : sessions) OpenForSession(s, exe);
+    return 3;
+  }
+
+  FirewallRule(exe, true);
+  WriteArp(kArpManager, L"NYMR Owl Manager", dir, exe, L"manager", L"");
+  RegisterUpdaterTask(dir + L"\\" + kSetupName);  // in case this version changed it
+  WriteStatus(L"done", OWL_VERSION_WSTR, L"Owl Manager " OWL_VERSION_WSTR L" is installed.");
+  for (DWORD s : sessions) OpenForSession(s, exe);
+  return 0;
 }
 
 void RunWork(std::wstring cmd) {
@@ -738,13 +1064,23 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
 
   int argc = 0;
   wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (_wcsicmp(argv[i], L"--remove") == 0) {
+  bool selfUpdate = false, applyUpdate = false;
+  for (int i = 1; i < argc; ++i) {
+    if (i + 1 < argc && _wcsicmp(argv[i], L"--remove") == 0) {
       g_mode = _wcsicmp(argv[i + 1], L"host") == 0 ? L"remove-host" : L"remove-manager";
     }
+    if (_wcsicmp(argv[i], L"--self-update") == 0) selfUpdate = true;
+    if (_wcsicmp(argv[i], L"--apply-update") == 0) applyUpdate = true;
   }
   LocalFree(argv);
   LoadConfig();
+
+  // Updates from GitHub (run by the updater task): no window.
+  if (selfUpdate || applyUpdate) {
+    const int code = selfUpdate ? SelfUpdate() : ApplyUpdate();
+    CoUninitialize();
+    return code;
+  }
 
   // Only one Owl Setup at a time.
   HANDLE once = CreateMutexW(nullptr, TRUE, L"Local\\NYMR Owl Setup");
