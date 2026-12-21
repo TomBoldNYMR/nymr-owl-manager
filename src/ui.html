@@ -1,0 +1,1964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NYMR Owl Manager</title>
+<style>
+  :root {
+    --bar: 48px;            /* must match kBarHeight in main.cpp */
+    --purple: #5b5cf6;
+    --purple-dark: #4748e0;
+    --bg: #f5f5f6;
+    --card: #ffffff;
+    --text: #1b1b1f;
+    --muted: #6b6b73;
+    --line: #e7e7ea;
+    --row: #f4f4f6;
+    --row-hover: #ebebf7;
+    --green-bg: #dcf5e1;
+    --green: #1e9440;
+    --red-bg: #fde2e2;
+    --red: #c62f2b;
+    --amber: #f2994a;
+    --amber-bg: #fff2e2;
+    --amber-text: #a8570f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 15px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+  }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Title bar: the purple bar is the window's title bar ---------- */
+  .topbar {
+    flex: none;
+    height: var(--bar);
+    background: var(--purple);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    padding-left: 16px;
+    gap: 10px;
+    app-region: drag;
+    -webkit-app-region: drag;
+  }
+  .topbar button, .topbar a, .topbar input { app-region: no-drag; -webkit-app-region: no-drag; }
+  .logo { width: 26px; height: 26px; flex: none; }
+  .brand { font-weight: 800; font-size: 19px; letter-spacing: -0.3px; }
+  .app-name { margin-left: 4px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.35); font-size: 14px; opacity: .92; white-space: nowrap; }
+  .bar-text { font-size: 13.5px; opacity: .95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .bar-text strong { font-weight: 600; }
+  .bar-text.title { flex: none; max-width: 240px; }
+  .spacer { flex: 1; min-width: 12px; }
+  .ghost {
+    background: transparent; color: #fff;
+    border: 1px solid rgba(255,255,255,.6); border-radius: 999px;
+    padding: 4px 14px; font-size: 13.5px; white-space: nowrap;
+  }
+  .ghost:hover { background: rgba(255,255,255,.14); }
+  .bar-link { background: none; border: none; color: #fff; text-decoration: underline; text-underline-offset: 3px; font-size: 13.5px; opacity: .9; padding: 4px 6px; white-space: nowrap; }
+  .bar-link:hover { opacity: 1; }
+  .ver { font-size: 11.5px; font-weight: 500; opacity: .7; margin-left: 4px; }
+  .bar-check { display: inline-flex; align-items: center; gap: 6px; color: #fff; font-size: 13.5px; white-space: nowrap;
+               padding: 4px 6px; cursor: pointer; app-region: no-drag; -webkit-app-region: no-drag; }
+  .bar-check input { width: 15px; height: 15px; margin: 0; accent-color: #fff; cursor: pointer; }
+  .hint {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,.16); border-radius: 999px; padding: 4px 12px;
+    font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  }
+  .hint .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; box-shadow: 0 0 0 0 rgba(242,153,74,.7); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(242,153,74,0); } 100% { box-shadow: 0 0 0 0 rgba(242,153,74,0); } }
+
+  .winbtns { display: flex; height: 100%; margin-left: 6px; }
+  .winbtn {
+    width: 46px; height: 100%; border: none; background: transparent; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .winbtn:hover { background: rgba(255,255,255,.16); }
+  .winbtn.close:hover { background: #e81123; }
+  .winbtn svg { width: 10px; height: 10px; }
+
+  /* ---------- Owl Manager view ---------- */
+  main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 18px 32px 0; position: relative; }
+  body:not(.view-manager) main, body:not(.view-manager) footer { display: none; }
+  .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .header > div:first-child { flex: 1 1 auto; min-width: 0; }
+  h1 { margin: 0; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-size: 34px; font-weight: 600; letter-spacing: -0.5px; line-height: 1.15; }
+  .sub { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 14px; }
+  .sub .when { color: var(--muted); }
+  .icon-btn {
+    border: none; background: transparent; padding: 3px; border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center; color: var(--text);
+  }
+  .icon-btn:hover { background: #e6e6ec; }
+  .icon-btn svg { width: 16px; height: 16px; }
+  .spinning svg { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .actions { display: flex; align-items: center; gap: 10px; padding-top: 6px; flex: none; }
+  .search {
+    display: flex; align-items: center; gap: 6px;
+    border: 1px solid #1b1b1f; border-radius: 999px; background: #fff;
+    padding: 0 12px; height: 36px; width: 200px;
+  }
+  .search input { border: none; outline: none; flex: 1; min-width: 0; font-size: 14.5px; background: transparent; }
+  .search svg { width: 15px; height: 15px; flex: none; }
+  .search:focus-within { box-shadow: 0 0 0 3px rgba(91,92,246,.25); border-color: var(--purple); }
+  .btn {
+    border-radius: 999px; padding: 8px 18px; font-size: 14.5px; font-weight: 600;
+    border: 1px solid #1b1b1f; background: #fff; color: var(--text);
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  }
+  .btn:hover { background: #f0f0f3; }
+  .btn svg { width: 16px; height: 16px; }
+  .btn.primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+  .btn.primary:hover { background: var(--purple-dark); border-color: var(--purple-dark); }
+  .btn.amber { background: var(--amber); border-color: var(--amber); color: #fff; }
+  .btn.amber:hover { background: #e3842f; border-color: #e3842f; }
+  .btn.link { border-color: transparent; background: transparent; color: var(--purple); }
+  .btn.link:hover { background: #ececfd; }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 12px; border-radius: 999px;
+    background: #fff; border: 1px solid var(--line); font-size: 13.5px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .chip.attention { background: var(--amber-bg); border-color: #f7d3ac; color: var(--amber-text); font-weight: 600; }
+  .chip.ok { background: var(--green-bg); border-color: #b9e8c5; color: var(--green); font-weight: 600; }
+
+  .changes {
+    margin-top: 14px; background: #fff; border: 1px solid #d9d9fb; border-left: 4px solid var(--purple);
+    border-radius: 10px; padding: 10px 12px 10px 14px; display: flex; gap: 12px; align-items: flex-start;
+  }
+  .changes .title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .changes ul { margin: 0; padding-left: 18px; font-size: 14px; color: #33333a; }
+  .changes li.bad { color: var(--red); }
+  .changes .x { margin-left: auto; }
+  .updbox { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .upd { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--purple); border-radius: 10px;
+         padding: 10px 12px 10px 14px; display: flex; gap: 14px; align-items: center; }
+  .upd.done { border-left-color: var(--green); }
+  .upd.failed { border-left-color: var(--red); }
+  .upd .who { font-weight: 700; font-size: 14px; min-width: 120px; }
+  .upd .msg { font-size: 13.5px; color: #33333a; flex: 1; }
+  .upd.failed .msg { color: var(--red); }
+  .steps { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); flex: none; }
+  .steps .s { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .steps .s i { width: 9px; height: 9px; border-radius: 50%; background: #d4d4dc; display: inline-block; }
+  .steps .s.now { color: var(--purple-dark); font-weight: 600; }
+  .steps .s.now i { background: var(--purple); animation: pulse 1s ease-in-out infinite alternate; }
+  .steps .s.ok { color: var(--green); }
+  .steps .s.ok i { background: var(--green); }
+  .steps .bar { width: 16px; height: 2px; background: #d4d4dc; }
+  @keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
+  .upd .btn { flex: none; }
+  .drawer .steps { flex-wrap: wrap; margin: 4px 0 6px; }
+  .pill.updating { background: #ececfd; color: var(--purple-dark); font-size: 12px; padding: 2px 9px; margin-left: 6px; }
+  .changes.pcalerts { border-left-color: var(--amber); border-color: #f6dcc0; }
+  .changes li.ok { color: var(--green); }
+  .pctag { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--amber-text); background: var(--amber-bg);
+           border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+
+  .card {
+    flex: 1; min-height: 0; margin-top: 16px; background: var(--card);
+    border-radius: 14px 14px 0 0; padding: 6px 16px 12px; overflow: auto;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  th {
+    position: sticky; top: 0; background: var(--card); z-index: 1;
+    text-align: left; font-weight: 600; font-size: 15.5px; color: #26262b;
+    padding: 20px 14px 16px; white-space: nowrap; cursor: pointer;
+  }
+  th .arrow { display: inline-block; margin-left: 6px; color: #9a9aa3; font-size: 13px; width: 10px; }
+  th.sorted .arrow { color: var(--text); }
+  th:hover .arrow { color: var(--text); }
+  td { height: 57px; padding: 0 14px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  tbody tr:nth-child(odd) td { background: var(--row); }
+  tbody tr.device { cursor: pointer; outline: none; }
+  tbody tr.device:hover td, tbody tr.device:focus td { background: var(--row-hover); }
+  tbody tr.device.selected td { background: #e3e3fb; }
+  .name { display: flex; align-items: center; gap: 14px; font-weight: 700; min-width: 0; }
+  .name span { overflow: hidden; text-overflow: ellipsis; }
+  .thumb {
+    flex: none; width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid #d9d9de; background: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .thumb svg { width: 22px; height: 22px; }
+  .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+  .pill.online { background: var(--green-bg); color: var(--green); }
+  .pill.offline { background: var(--red-bg); color: var(--red); }
+  .pill.loggedout { background: var(--amber-bg); color: var(--amber-text); }
+  .pill.unknown { background: #eeeef1; color: var(--muted); font-weight: 500; }
+  .noip .ipcol { display: none; }
+  td.muted { color: var(--muted); }
+  .warn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 50%; margin-left: 6px;
+    background: var(--amber); color: #fff; font-size: 11px; font-weight: 800; vertical-align: 1px;
+  }
+  .empty td { height: auto; padding: 48px 14px; text-align: center; color: var(--muted); white-space: normal; background: none !important; }
+  .empty strong { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
+
+  footer {
+    flex: none; background: var(--card); border-top: 1px solid var(--line);
+    margin: 0 32px; padding: 9px 16px 10px; font-size: 13px; color: var(--muted);
+    display: flex; gap: 16px;
+  }
+  footer #status { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer .keys { white-space: nowrap; color: #9a9aa3; }
+
+  /* ---------- Owl details panel ---------- */
+  .scrim { position: fixed; inset: var(--bar) 0 0 0; background: rgba(20,20,30,.18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 5; }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: var(--bar); right: 0; bottom: 0; width: 400px; max-width: 92vw;
+    background: #fff; box-shadow: -8px 0 28px rgba(0,0,0,.12); z-index: 6;
+    transform: translateX(105%); transition: transform .2s ease;
+    display: flex; flex-direction: column; user-select: text;
+  }
+  .drawer.open { transform: none; }
+  .drawer-head { padding: 22px 22px 16px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); }
+  .drawer-head .thumb { width: 60px; height: 60px; }
+  .drawer-head .thumb svg { width: 38px; height: 38px; }
+  .drawer-head h2 { margin: 0 0 6px; font-size: 21px; font-weight: 700; word-break: break-word; }
+  .drawer-head .type { color: var(--muted); font-size: 14px; margin-left: 8px; }
+  .drawer-head .x { margin-left: auto; align-self: flex-start; }
+  .drawer-body { padding: 16px 22px; overflow: auto; flex: 1; }
+  .notice { border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 14px; display: flex; gap: 10px; }
+  .notice.amber { background: var(--amber-bg); color: var(--amber-text); }
+  .notice.red { background: var(--red-bg); color: var(--red); }
+  dl { margin: 0; display: grid; grid-template-columns: 120px 1fr; row-gap: 0; }
+  dt, dd { margin: 0; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+  dt { color: var(--muted); }
+  dd { display: flex; align-items: center; gap: 6px; word-break: break-word; }
+  .copy { border: none; background: none; color: var(--purple); font-size: 13px; padding: 2px 6px; border-radius: 6px; margin-left: auto; flex: none; }
+  .copy:hover { background: #ececfd; }
+  .drawer-actions { padding: 16px 22px 20px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .drawer-actions .btn { justify-content: center; }
+  .small { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .dsec { display: flex; align-items: center; gap: 8px; margin: 22px 0 2px; font-size: 15.5px; font-weight: 700; }
+  .dsec .btn { margin-left: auto; }
+  .roompick { display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; }
+  .roompick select { flex: 1; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; user-select: auto; }
+  .notice .btn { margin-left: auto; flex: none; align-self: center; }
+  .rc { list-style: none; margin: 6px 0 0; padding: 0; }
+  .rc li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .rc .ic { font-weight: 800; font-size: 14px; line-height: 20px; text-align: center; }
+  .rc .ic.ok { color: var(--green); } .rc .ic.bad { color: var(--red); } .rc .ic.wait { color: var(--purple); }
+  .rc .nm { font-size: 13.5px; font-weight: 600; }
+  .rc .dt { color: var(--muted); font-size: 12.5px; word-break: break-word; }
+  .rc .dt.bad { color: var(--red); }
+  .rc .run { border: 1px solid var(--line); background: #fff; border-radius: 999px; font-size: 12px; padding: 2px 10px; color: var(--purple-dark); font-weight: 600; }
+  .rc .run:hover:not(:disabled) { background: #ececfd; }
+  .rc .run:disabled { color: var(--muted); }
+
+  /* ---------- Weekly report page ---------- */
+  .page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .report .sub .icon-btn { font-size: 20px; line-height: 16px; width: 26px; height: 26px; }
+  #weekLabel { font-weight: 600; }
+  .r-scroll { flex: 1; min-height: 0; overflow: auto; margin-top: 16px; padding-bottom: 20px; user-select: text; }
+  .r-card { background: #fff; border-radius: 14px; padding: 18px 22px 20px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .r-title { font-size: 18px; font-weight: 600; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .r-note { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .r-help { font-size: 13.5px; color: var(--muted); margin: -4px 0 14px; }
+  .small-btn { padding: 2px 10px; font-size: 13px; margin-left: auto; }
+  .verdict { border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 15.5px; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; }
+  .verdict.ok { background: var(--green-bg); color: var(--green); }
+  .verdict.bad { background: var(--amber-bg); color: var(--amber-text); }
+  .verdict.wait { background: #ececfd; color: var(--purple-dark); }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+  .tile .n { font-size: 30px; font-weight: 600; line-height: 1.1; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  .tile .l { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .problems { margin: 14px 0 0; padding-left: 20px; font-size: 14.5px; }
+  .problems:empty { display: none; }
+  .problems li { margin: 4px 0; }
+  .problems .why { color: var(--muted); font-size: 13.5px; }
+
+  .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+  .room { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; }
+  .room.done { border-color: #b9e8c5; }
+  .room.fault { border-color: #f5b5b3; }
+  .room-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .room-head h3 { margin: 0; font-size: 16px; font-weight: 700; flex: 1; min-width: 150px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { border: none; background: #fff; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button:hover { background: #f3f3f6; }
+  .seg button.on.pass { background: var(--green-bg); color: var(--green); }
+  .seg button.on.fixed { background: #fff6cf; color: #8a6d00; }
+  .seg button.on.fault { background: var(--red-bg); color: var(--red); }
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; font-size: 14px; }
+  .checks input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--purple); flex: none; }
+  .checks .auto { font-size: 11.5px; font-weight: 600; color: var(--purple); background: #ececfd; border-radius: 999px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
+  .checks .auto.bad { color: var(--red); background: var(--red-bg); white-space: normal; }
+  .checks .auto.pc { color: #0f7a8a; background: #dff4f7; }
+  .checks .auto.pc.bad { color: var(--red); background: var(--red-bg); }
+  .r-title .setup { margin-left: auto; }
+  .r-warn { background: var(--red-bg); color: var(--red); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; margin: -4px 0 12px; }
+  .key { display: inline-block; border-radius: 6px; padding: 0 6px; font-size: 12px; font-weight: 600; }
+  .key.used, .day.used { background: var(--green-bg); color: var(--green); }
+  .key.idle, .day.idle { background: #fff6cf; color: #8a6d00; }
+  .key.none, .day.none { background: var(--red-bg); color: var(--red); }
+  .pcline { font-size: 12.5px; color: var(--muted); margin: -2px 0 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .pcline .warn { color: var(--red); font-weight: 600; }
+  .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 10px; }
+  .day { border-radius: 8px; padding: 4px 2px 5px; text-align: center; font-size: 11.5px; line-height: 1.3; background: #f3f3f6; color: var(--muted); font-weight: 600; min-width: 0; cursor: default; }
+  .day b { display: block; font-size: 11px; font-weight: 700; color: #55555c; }
+  .day small { display: block; font-size: 10.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .day.future { background: transparent; border: 1px dashed var(--line); color: transparent; }
+  .day.today { box-shadow: inset 0 0 0 2px var(--purple); }
+  .owlpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 8px; font-size: 13px; color: var(--muted); }
+  .owlchip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); }
+  .owlchip.on { background: #ececfd; border-color: #c9c9fb; color: var(--purple-dark); font-weight: 600; }
+  .owlchip.on.down { background: var(--red-bg); border-color: #f5b5b3; color: var(--red); }
+  .room textarea, #friday {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+    font: inherit; font-size: 14px; resize: vertical; outline: none;
+  }
+  .room textarea { min-height: 54px; }
+  .room textarea:focus, #friday:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(91,92,246,.18); }
+  #friday { min-height: 190px; line-height: 1.5; }
+
+  .ask-scrim { position: fixed; inset: var(--bar) 0 0 0; background: rgba(20,20,30,.32); z-index: 20;
+               display: flex; align-items: center; justify-content: center; }
+  .ask { background: #fff; border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.25); width: 440px; max-width: 92vw;
+         padding: 22px 24px 20px; user-select: text; }
+  .ask-head { display: flex; gap: 14px; align-items: center; }
+  .ask-head .thumb { width: 52px; height: 52px; }
+  .ask-head .thumb svg { width: 32px; height: 32px; }
+  .ask h2 { margin: 0 0 3px; font-size: 19px; }
+  .ask p { font-size: 14.5px; line-height: 1.5; margin: 14px 0 12px; }
+  .ask .notice { margin-bottom: 0; }
+  .ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%) translateY(20px);
+    background: #26262b; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13.5px;
+    opacity: 0; transition: all .2s; pointer-events: none; z-index: 10;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+</style>
+</head>
+<body class="view-signin">
+  <div class="topbar">
+    <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+      <circle cx="14" cy="14" r="14" fill="#fff"/>
+      <circle cx="10" cy="13" r="4" fill="none" stroke="#5b5cf6" stroke-width="2"/>
+      <circle cx="18" cy="13" r="4" fill="none" stroke="#5b5cf6" stroke-width="2"/>
+      <circle cx="10" cy="13" r="1.4" fill="#5b5cf6"/>
+      <circle cx="18" cy="13" r="1.4" fill="#5b5cf6"/>
+      <path d="M12.6 18.5 L14 20.3 L15.4 18.5 Z" fill="#5b5cf6"/>
+    </svg>
+    <div class="brand">NYMR</div>
+    <div class="app-name">Owl Manager <span class="ver" id="appVersion"></span></div>
+
+    <!-- Sign-in view -->
+    <span class="bar-text" data-view="signin">&nbsp;&middot;&nbsp; Sign in to the Owl Labs Nest</span>
+    <span class="hint" data-view="signin" id="notice" hidden></span>
+
+    <!-- Nest view -->
+    <button class="ghost" data-view="nest" id="back">&lsaquo;&nbsp; Back to Owl Manager</button>
+    <span class="bar-text title" data-view="nest"><strong id="nestTitle"></strong></span>
+    <span class="hint" data-view="nest" id="nestHint" hidden><span class="pulse"></span><span id="nestHintText"></span></span>
+
+    <!-- Weekly report page -->
+    <button class="ghost" data-view="report" id="reportBack">&lsaquo;&nbsp; Back to Devices</button>
+    <span class="bar-text" data-view="report"><strong>Weekly report</strong></span>
+
+    <div class="spacer"></div>
+    <label class="bar-check" data-view="signin" title="Stay signed in to the Nest when Owl Manager closes (up to 30 days, or until you sign out)">
+      <input type="checkbox" id="keepSignedIn"> Keep me signed in
+    </label>
+    <button class="bar-link" data-view="signin" id="forgetlogin" title="Remove the email and password this app's browser saved for the Nest">Forget saved password</button>
+    <button class="ghost" data-view="manager report" id="signout">Sign out</button>
+
+    <div class="winbtns">
+      <button class="winbtn" id="min" title="Minimise"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button class="winbtn" id="max" title="Maximise"><svg viewBox="0 0 10 10" id="maxIcon"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button class="winbtn close" id="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1.1"/></svg></button>
+    </div>
+  </div>
+
+  <main>
+   <section class="page" id="devicesPage">
+    <div class="header">
+      <div>
+        <h1>Devices</h1>
+        <div class="sub">
+          <span id="showing">Showing 0 devices</span>
+          <button class="icon-btn" id="refresh" title="Check every Owl now (F5)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3.2h-3.2"/></svg>
+          </button>
+          <span class="when" id="when"></span>
+        </div>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="actions">
+        <label class="search" title="Search devices (Ctrl+F)">
+          <input id="search" placeholder="Search Devices" spellcheck="false">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+        </label>
+        <button class="btn" id="report" title="Weekly report with this week's room health check">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 1.8h5.5L12.5 5v9.2H4z"/><path d="M9.3 1.8V5.2h3.2M6 8.5h4.5M6 11h4.5"/></svg>
+          Weekly report
+        </button>
+        <button class="btn primary" id="opennest">
+          Open in Nest
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h-3v9h9v-3M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="updbox" id="updBox" hidden></div>
+
+    <div class="changes pcalerts" id="pcAlerts" hidden>
+      <div>
+        <div class="title">Room PCs</div>
+        <ul id="pcAlertList"></ul>
+      </div>
+      <button class="icon-btn x" id="pcAlertsDismiss" title="Dismiss">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+
+    <div class="changes" id="changes" hidden>
+      <div>
+        <div class="title">Since the last check</div>
+        <ul id="changeList"></ul>
+      </div>
+      <button class="icon-btn x" id="dismiss" title="Dismiss">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+
+    <div class="card">
+      <table>
+        <colgroup>
+          <col style="width:19%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%">
+          <col style="width:11%"><col style="width:14%"><col class="ipcol" style="width:10%">
+        </colgroup>
+        <thead>
+          <tr id="headRow">
+            <th data-key="name">Name<span class="arrow"></span></th>
+            <th data-key="status">Status<span class="arrow"></span></th>
+            <th data-key="pc">PC<span class="arrow"></span></th>
+            <th data-key="type">Device Type<span class="arrow"></span></th>
+            <th data-key="serial">Serial Number<span class="arrow"></span></th>
+            <th data-key="software">SW Version<span class="arrow"></span></th>
+            <th data-key="room">Location<span class="arrow"></span></th>
+            <th data-key="ip" class="ipcol">IP Address<span class="arrow"></span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+   </section>
+
+   <!-- Weekly report: Owl status, the room health check and the Friday update -->
+   <section class="page report" id="reportPage" hidden>
+    <div class="header">
+      <div>
+        <h1>Weekly report</h1>
+        <div class="sub">
+          <button class="icon-btn" id="weekPrev" title="Previous week">&lsaquo;</button>
+          <span id="weekLabel"></span>
+          <button class="icon-btn" id="weekNext" title="Next week">&rsaquo;</button>
+          <span class="when" id="rWhen"></span>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="copyFriday">Copy Friday update</button>
+        <button class="btn" id="printReport">Print</button>
+        <button class="btn primary" id="saveReport">Save report</button>
+      </div>
+    </div>
+
+    <div class="r-scroll">
+      <div class="r-card">
+        <div class="r-title">Owl status <span class="r-note" id="rStatusNote"></span></div>
+        <div class="verdict" id="rVerdict"></div>
+        <div class="tiles" id="rTiles"></div>
+        <ul class="problems" id="rProblems"></ul>
+      </div>
+
+      <div class="r-card">
+        <div class="r-title">Weekly health check <span class="r-note" id="hcProgress"></span>
+          <button class="btn small-btn setup" id="setupRooms" title="Make Owl Setup.exe for the meeting-room PCs, with this PC's room key in it">Set up room PCs</button>
+        </div>
+        <div class="r-help">Checks marked <em>from the room PC</em> tick themselves from each room PC's own check, and
+          <em>Owls online in Nest</em> from the Nest. Tick the rest as you go; your answers save by themselves.
+          Each room shows its week day by day: <span class="key used">Used</span> <span class="key idle">Not used</span>
+          <span class="key none">No report</span> (PC off).</div>
+        <div class="r-warn" id="receiverWarn" hidden></div>
+        <div class="rooms" id="rooms"></div>
+      </div>
+
+      <div class="r-card">
+        <div class="r-title">Friday update to Chris
+          <span class="r-note">Check and edit before sending. It fills in from the sections above.</span>
+          <button class="btn link small-btn" id="resetFriday" hidden>Reset to draft</button>
+        </div>
+        <textarea id="friday" spellcheck="true"></textarea>
+      </div>
+    </div>
+   </section>
+  </main>
+
+  <footer>
+    <span id="status"></span>
+    <span class="keys" id="keys">Click an Owl for details &middot; F5 refresh &middot; Ctrl+F search</span>
+  </footer>
+
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="thumb" id="dThumb"></div>
+      <div style="min-width:0">
+        <h2 id="dName"></h2>
+        <span class="pill" id="dPill"></span><span class="type" id="dType"></span>
+      </div>
+      <button class="icon-btn x" id="dClose" title="Close (Esc)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <div id="dNotice"></div>
+      <div id="dProgress"></div>
+      <dl id="dList"></dl>
+      <div id="dRoom"></div>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn amber" id="dUpdate">Update this Owl</button>
+      <button class="btn primary" id="dOpen">Open this Owl in the Nest</button>
+      <button class="btn" id="dCopy">Copy details</button>
+      <div class="small" id="dUpdateNote">Update opens this Owl's page in the Nest with its Update button highlighted. You press it to start. The Owl restarts while it updates, so don't do it during a meeting.</div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Asks whether to update an Owl that came online with an update waiting. -->
+  <div class="ask-scrim" id="upScrim" hidden>
+    <div class="ask" role="dialog" aria-modal="true" aria-labelledby="upTitle">
+      <div class="ask-head">
+        <div class="thumb" id="upThumb"></div>
+        <div>
+          <h2 id="upTitle"></h2>
+          <div class="small" id="upSub"></div>
+        </div>
+      </div>
+      <p id="upText"></p>
+      <div id="upWarn"></div>
+      <div class="ask-actions">
+        <button class="btn" id="upNo">Not now</button>
+        <button class="btn amber" id="upYes">Update now</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  var webview = window.chrome && window.chrome.webview;
+  function send(cmd) { if (webview) webview.postMessage(cmd); }
+  function $(id) { return document.getElementById(id); }
+
+  var state = { view: 'signin', devices: [], changes: [] };
+  var sortKey = null, sortDir = 1;   // null = the app's order: problems first
+  var query = '';
+  var openName = null;               // Owl shown in the details panel
+  var page = 'devices';              // 'devices' or 'report' (inside the Owl Manager view)
+
+  // Owl drawings for the round thumbnails, chosen by device type. Fixed markup only.
+  var THUMBS = {
+    bar: '<svg viewBox="0 0 22 22"><rect x="2" y="9" width="18" height="4.5" rx="2.2" fill="#2b2b30"/><circle cx="11" cy="11.2" r="1" fill="#9a9aa2"/></svg>',
+    owl4: '<svg viewBox="0 0 22 22"><rect x="6.5" y="2.5" width="9" height="17" rx="4.5" fill="#26262b"/><circle cx="9.3" cy="7" r="1.1" fill="#d9d9de"/><circle cx="12.7" cy="7" r="1.1" fill="#d9d9de"/></svg>',
+    owl: '<svg viewBox="0 0 22 22"><rect x="6.5" y="2.5" width="9" height="17" rx="4.5" fill="#e4e4e8" stroke="#a9a9b1" stroke-width=".8"/><circle cx="9.3" cy="7" r="1.1" fill="#55555c"/><circle cx="12.7" cy="7" r="1.1" fill="#55555c"/></svg>'
+  };
+  function thumbFor(type) {
+    var t = (type || '').toLowerCase();
+    if (t.indexOf('bar') >= 0) return THUMBS.bar;
+    if (t.indexOf('4') >= 0) return THUMBS.owl4;
+    return THUMBS.owl;
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function pillFor(d) {
+    if (!d.online && isActive(updateFor(d.name))) return el('span', 'pill updating', 'Restarting');  // updating
+    var p = el('span', 'pill ' + (d.online ? 'online' : 'offline'), d.status || (d.online ? 'Online' : 'Offline'));
+    return p;
+  }
+  // The room PC's log-in state for an Owl: {label, cls, rank, detail}.
+  function pcStateFor(owlName) {
+    var room = roomOfOwl(owlName);
+    if (!room) return { label: '\u2014', cls: 'unknown', rank: 3, detail: 'Not in a room yet: click the Owl and choose its room.' };
+    var s = pcSignIn(room);
+    if (!s) {
+      var any = latestEver(room);
+      return { label: 'No report', cls: 'unknown', rank: 2,
+        detail: any ? any.pc + ' hasn\u2019t reported today.' : 'No room PC is set up in ' + room + ' yet.' };
+    }
+    return s.signedIn
+      ? { label: 'Logged in', cls: 'online', rank: 1,
+          detail: s.pc + ': logged in' + (s.who ? ' as ' + s.who : '') + (s.time ? ' since ' + s.time : '') + '.' }
+      : { label: 'Logged out', cls: 'loggedout', rank: 0,
+          detail: s.pc + ': logged out' + (s.time ? ' at ' + s.time : '') + (s.who ? ' (was ' + s.who + ')' : '') + '.' };
+  }
+  function findDevice(name) {
+    var list = state.devices || [];
+    for (var i = 0; i < list.length; i++) if (list[i].name === name) return list[i];
+    return null;
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1600);
+  }
+  function copy(text, label) {
+    send('copy:' + text);
+    toast((label || 'Copied') + ' copied');
+  }
+
+  // ---------- title bar ----------
+  function renderBar() {
+    document.body.className = 'view-' + state.view;
+    $('keepSignedIn').checked = state.keepSignedIn !== false;
+    $('appVersion').textContent = state.version ? 'v' + state.version : '';
+    var barView = state.view === 'manager' && page === 'report' ? 'report' : state.view;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (n) {
+      n.hidden = n.getAttribute('data-view').split(' ').indexOf(barView) < 0;
+    });
+    $('notice').hidden = state.view !== 'signin' || !state.notice;
+    $('notice').textContent = state.notice || '';
+    $('nestTitle').textContent = state.nestTitle || 'Owl Labs Nest';
+    $('nestHint').hidden = state.view !== 'nest' || !state.nestHint;
+    $('nestHintText').textContent = state.nestHint || '';
+    $('nestHint').title = state.nestHint || '';
+    $('max').title = state.maximized ? 'Restore' : 'Maximise';
+    $('maxIcon').innerHTML = state.maximized
+      ? '<rect x="2.5" y=".5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/><rect x=".5" y="2.5" width="7" height="7" fill="#5b5cf6" stroke="currentColor" stroke-width="1"/>'
+      : '<rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/>';
+  }
+
+  // ---------- table ----------
+  var STATUS_RANK = function (d) { return !d.online ? 0 : (d.update ? 1 : 2); };
+  function compareVersions(a, b) {
+    var pa = (a || '').split(/[^0-9]+/), pb = (b || '').split(/[^0-9]+/);
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var x = parseInt(pa[i] || '0', 10), y = parseInt(pb[i] || '0', 10);
+      if (x !== y) return x - y;
+    }
+    return 0;
+  }
+  function visibleDevices() {
+    var list = (state.devices || []).slice();
+    if (query) {
+      var q = query.toLowerCase();
+      list = list.filter(function (d) {
+        return [d.name, d.status, pcStateFor(d.name).label, d.type, d.serial, d.software, roomOfOwl(d.name) || '', d.ip]
+          .join(' ').toLowerCase().indexOf(q) >= 0 || (q === 'update' && d.update);
+      });
+    }
+    if (sortKey) {
+      list.sort(function (a, b) {
+        var r;
+        if (sortKey === 'status') r = STATUS_RANK(a) - STATUS_RANK(b);
+        else if (sortKey === 'software') r = compareVersions(a.software, b.software);
+        else if (sortKey === 'ip') r = compareVersions(a.ip, b.ip);
+        else if (sortKey === 'pc') r = pcStateFor(a.name).rank - pcStateFor(b.name).rank;
+        else if (sortKey === 'room') r = (roomOfOwl(a.name) || '\uffff').localeCompare(roomOfOwl(b.name) || '\uffff');
+        else r = (a[sortKey] || '').localeCompare(b[sortKey] || '', undefined, { numeric: true, sensitivity: 'base' });
+        return r * sortDir || a.name.localeCompare(b.name);
+      });
+    }
+    return list;
+  }
+
+  function renderHeader() {
+    Array.prototype.forEach.call($('headRow').children, function (th) {
+      var on = th.getAttribute('data-key') === sortKey;
+      th.classList.toggle('sorted', on);
+      th.querySelector('.arrow').textContent = on ? (sortDir > 0 ? '\u2193' : '\u2191') : '\u2193';
+      th.title = on ? 'Sorted. Click to reverse; click again for problems first'
+                    : 'Sort by ' + th.textContent.replace(/[\u2191\u2193]/g, '');
+    });
+  }
+
+  function chip(label, color, cls) {
+    var c = el('span', 'chip' + (cls ? ' ' + cls : ''));
+    if (color) { var d = el('span', 'dot'); d.style.background = color; c.appendChild(d); }
+    c.appendChild(document.createTextNode(label));
+    return c;
+  }
+
+  function renderManager() {
+    var all = state.devices || [];
+    var list = visibleDevices();
+    var offline = 0, updates = 0;
+    all.forEach(function (d) { if (!d.online) offline++; if (d.update) updates++; });
+
+    $('showing').textContent = query
+      ? 'Showing ' + list.length + ' of ' + all.length + ' devices'
+      : 'Showing ' + all.length + (all.length === 1 ? ' device' : ' devices');
+    $('when').textContent = state.lastChecked ? '\u00b7  Last checked ' + state.lastChecked : '';
+    $('refresh').classList.toggle('spinning', !!state.checking);
+    $('status').textContent = state.status || '';
+    $('status').title = state.status || '';
+
+    var chips = $('chips');
+    chips.textContent = '';
+    if (all.length) {
+      chips.appendChild(chip((all.length - offline) + ' online', '#22a447'));
+      chips.appendChild(chip(offline + ' offline', offline ? '#d8443f' : '#b8b8c0'));
+      chips.appendChild(chip(updates + (updates === 1 ? ' update waiting' : ' updates waiting'), updates ? '#f2994a' : '#b8b8c0'));
+      chips.appendChild(offline + updates === 0 ? chip('All OK', null, 'ok') : chip('Needs attention', null, 'attention'));
+    }
+
+    renderUpdates();
+
+    var alerts = pcAlerts || [];
+    $('pcAlerts').hidden = alerts.length === 0;
+    var pul = $('pcAlertList');
+    pul.textContent = '';
+    alerts.forEach(function (a) { pul.appendChild(el('li', a.bad ? 'bad' : 'ok', a.text)); });
+
+    var changes = state.changes || [];
+    $('changes').hidden = changes.length === 0;
+    var ul = $('changeList');
+    ul.textContent = '';
+    changes.forEach(function (c) {
+      ul.appendChild(el('li', /went offline|update waiting|no longer/.test(c) ? 'bad' : '', c));
+    });
+
+    renderHeader();
+    var body = $('rows');
+    body.parentNode.classList.toggle('noip', !state.admin);  // IPs only when run as administrator
+    body.textContent = '';
+    if (!list.length) {
+      var tr = el('tr', 'empty');
+      var td = el('td');
+      td.colSpan = 8;
+      if (all.length && query) {
+        td.appendChild(el('strong', '', 'No Owls match \u201c' + query + '\u201d'));
+        td.appendChild(document.createTextNode('Press Esc to clear the search.'));
+      } else {
+        td.appendChild(el('strong', '', state.checking ? 'Checking the Owls in the Nest\u2026' : 'No Owls to show yet'));
+        td.appendChild(document.createTextNode(state.checking ? 'This usually takes a few seconds.' : 'Press F5 or the refresh button to check again.'));
+      }
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+
+    list.forEach(function (d) {
+      var tr = el('tr', 'device' + (d.name === openName ? ' selected' : ''));
+      tr.tabIndex = 0;
+      tr.title = 'Click for details \u00b7 double-click to open ' + d.name + ' in the Nest';
+      tr.addEventListener('click', function () { openDrawer(d.name); });
+      tr.addEventListener('dblclick', function () { send('open:' + d.name); });
+      tr.addEventListener('keydown', function (e) { if (e.key === 'Enter') openDrawer(d.name); });
+
+      var nameTd = el('td');
+      var name = el('div', 'name');
+      var thumb = el('div', 'thumb');
+      thumb.innerHTML = thumbFor(d.type);
+      name.appendChild(thumb);
+      name.appendChild(el('span', '', d.name));
+      nameTd.appendChild(name);
+      tr.appendChild(nameTd);
+
+      var statusTd = el('td');
+      statusTd.appendChild(pillFor(d));
+      tr.appendChild(statusTd);
+
+      var pcs = pcStateFor(d.name), pcTd = el('td');
+      var pcPill = el('span', 'pill ' + pcs.cls, pcs.label);
+      pcTd.title = pcs.detail;
+      pcTd.appendChild(pcPill);
+      tr.appendChild(pcTd);
+
+      [d.type, d.serial].forEach(function (v) { var c = el('td', '', v); c.title = v || ''; tr.appendChild(c); });
+      var sw = el('td', '', d.software);
+      sw.title = d.software + (d.update ? ' (update available)' : '');
+      var upd = updateFor(d.name);
+      if (upd && isActive(upd)) {
+        var up = el('span', 'pill updating', 'Updating\u2026');
+        up.title = upd.message;
+        sw.appendChild(up);
+      } else if (d.update) { var w = el('span', 'warn', '!'); w.title = 'Software update available'; sw.appendChild(w); }
+      tr.appendChild(sw);
+      var room = roomOfOwl(d.name);
+      var roomTd = el('td', room ? '' : 'muted', room || 'Not set');
+      roomTd.title = room || 'Click the Owl and choose its room';
+      tr.appendChild(roomTd);
+      var ipTd = el('td', 'ipcol', d.ip);
+      ipTd.title = d.ip || '';
+      tr.appendChild(ipTd);
+      body.appendChild(tr);
+    });
+  }
+
+  // ---------- updates run from the app ----------
+  // The app presses Update in the Nest out of sight and follows the Owl until it's back
+  // online on the new version. state.updates: [{name, phase, from, to, message, at}].
+  function updateFor(name) {
+    var list = state.updates || [];
+    for (var i = 0; i < list.length; i++) if (list[i].name === name) return list[i];
+    return null;
+  }
+  function isActive(u) { return u && (u.phase === 'pressing' || u.phase === 'started' || u.phase === 'restarting'); }
+  function stepsFor(u) {
+    var box = el('div', 'steps');
+    // pressing: step 1 under way; started/restarting: step 2 under way; done: all done.
+    var at = { pressing: 0, started: 1, restarting: 1, done: 3 }[u.phase];
+    [['Update started', 0], ['Restarting', 1], [u.to ? 'Back online on ' + u.to : 'Back online', 2]].forEach(function (s, i) {
+      if (i) box.appendChild(el('span', 'bar'));
+      var cls = at > s[1] ? 'ok' : at === s[1] ? 'now' : '';
+      var e = el('span', 's ' + cls);
+      e.appendChild(el('i'));
+      e.appendChild(document.createTextNode(s[0]));
+      box.appendChild(e);
+    });
+    return box;
+  }
+  function renderUpdates() {
+    var box = $('updBox'), list = state.updates || [];
+    box.hidden = !list.length;
+    box.textContent = '';
+    list.forEach(function (u) {
+      var row = el('div', 'upd ' + (u.phase === 'done' ? 'done' : u.phase === 'failed' ? 'failed' : ''));
+      row.appendChild(el('div', 'who', u.name));
+      if (u.phase !== 'failed') row.appendChild(stepsFor(u));
+      row.appendChild(el('div', 'msg', u.message + (u.phase === 'done' && u.at ? ' (' + u.at + ')' : '')));
+      if (u.phase === 'failed') {
+        var o = el('button', 'btn small-btn', 'Open in Nest');
+        o.title = 'Open ' + u.name + '\u2019s page in the Nest with its Update button highlighted';
+        o.addEventListener('click', function () { send('openupdate:' + u.name); });
+        row.appendChild(o);
+      }
+      if (!isActive(u)) {
+        var x = el('button', 'icon-btn x');
+        x.title = 'Dismiss';
+        x.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+        x.addEventListener('click', function () { send('updatedismiss:' + u.name); });
+        row.appendChild(x);
+      }
+      box.appendChild(row);
+    });
+  }
+
+  // ---------- room PC checks in the details panel ----------
+  // "Check now" asks the room PC (through the app) to run a check. The PC picks it up at
+  // its next check-in, within 30 seconds, and the result shows here.
+  var PC_CHECKS = [
+    ['kit', 'Owl connected to the PC'], ['signedIn', 'Signed in'], ['restart', 'No restart waiting'],
+    ['power', 'Locked on (no sleep or shut down)'], ['windows', 'Windows updates'], ['teams', 'Teams'],
+    ['teamviewer', 'TeamViewer'], ['disk', 'Disk space']
+  ];
+  var liveChecks = {};   // pc -> { key: {ok, detail, time} } from "Check now"
+  var pendingChecks = {}; // pc -> { key: time asked (ms) }
+  var CHECK_WAIT_MS = 90 * 1000;
+
+  function roomOfOwl(name) {
+    for (var i = 0; i < ROOMS.length; i++) {
+      if ((store.roomOwls[ROOMS[i]] || []).indexOf(name) >= 0) return ROOMS[i];
+    }
+    return null;
+  }
+  function runChecks(pc, keys) {
+    var p = pendingChecks[pc] = pendingChecks[pc] || {};
+    keys.forEach(function (k) { p[k] = Date.now(); });
+    send('runcheck:' + pc + '\n' + keys.join(','));
+    renderDrawer();
+  }
+  function loadLive(msg) {
+    (msg.reports || []).forEach(function (text) {
+      var r;
+      try { r = JSON.parse(text); } catch (err) { return; }
+      if (!r || typeof r.pc !== 'string' || !r.checks) return;
+      var live = liveChecks[r.pc] = liveChecks[r.pc] || {}, p = pendingChecks[r.pc] || {};
+      Object.keys(r.checks).forEach(function (k) {
+        var c = r.checks[k] || {};
+        live[k] = { ok: !!c.ok, detail: String(c.detail || ''), time: String(r.time || '') };
+        delete p[k];
+      });
+    });
+    renderDrawer();
+  }
+  // Re-draw while waiting, so "No answer" shows if a PC doesn't reply.
+  setInterval(function () {
+    var waiting = Object.keys(pendingChecks).some(function (pc) { return Object.keys(pendingChecks[pc]).length; });
+    if (waiting && openName) renderDrawer();
+  }, 5000);
+
+  function renderRoomChecks(d) {
+    var box = $('dRoom');
+    box.textContent = '';
+    var head = el('div', 'dsec', 'Room PC checks');
+    box.appendChild(head);
+    var room = roomOfOwl(d.name);
+
+    // Room picker: which room this Owl is in (the same setting as "Owls in this room").
+    var pickRow = el('div', 'roompick');
+    pickRow.appendChild(el('span', 'small', 'Room'));
+    var sel = el('select');
+    sel.appendChild(new Option(room ? 'Not in a room' : 'Choose the room\u2026', ''));
+    ROOMS.forEach(function (r) { sel.appendChild(new Option(r, r)); });
+    sel.value = room || '';
+    function setRoom(r) {
+      ROOMS.forEach(function (x) {
+        var list = (store.roomOwls[x] || []).filter(function (n) { return n !== d.name; });
+        if (x === r) list.push(d.name);
+        store.roomOwls[x] = list;
+      });
+      saveStore();
+      renderDrawer();
+    }
+    sel.addEventListener('change', function () { setRoom(sel.value); });
+    pickRow.appendChild(sel);
+    box.appendChild(pickRow);
+
+    if (!room) {
+      // Suggest a room whose PC has a name like this Owl's (e.g. PC OWLONE for "Owl One").
+      var simple = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+      var guess = null;
+      ROOMS.forEach(function (r) {
+        var rep = latestEver(r);
+        if (rep && simple(rep.pc) && simple(rep.pc) === simple(d.name)) guess = { room: r, pc: rep.pc };
+      });
+      if (guess) {
+        var hint = el('div', 'notice amber');
+        hint.appendChild(el('span', '', 'This looks like ' + guess.room + ': its room PC is called ' + guess.pc + '. '));
+        var use = el('button', 'btn small-btn', 'Use this room');
+        use.addEventListener('click', function () { setRoom(guess.room); });
+        hint.appendChild(use);
+        box.appendChild(hint);
+      } else {
+        box.appendChild(el('div', 'small', 'Pick the room this Owl is in, and its room PC\u2019s checks show here.'));
+      }
+      return;
+    }
+    var latest = latestEver(room);
+    if (!latest) {
+      box.appendChild(el('div', 'small', short(room) + ' has no room PC reporting yet. Use Set up room PCs in the weekly report to install the check on it.'));
+      return;
+    }
+    var pc = latest.pc, live = liveChecks[pc] || {}, pend = pendingChecks[pc] = pendingChecks[pc] || {};
+    var all = el('button', 'btn small-btn', 'Check all now');
+    head.appendChild(all);
+    all.addEventListener('click', function () { runChecks(pc, PC_CHECKS.map(function (c) { return c[0]; })); });
+    box.appendChild(el('div', 'small', room + ' \u00b7 PC ' + pc + (latest.agent ? ' \u00b7 room check ' + latest.agent : '') +
+      (receiver && receiver.agentVersion && latest.agent && receiver.agentVersion !== latest.agent ? ' (updating to ' + receiver.agentVersion + ')' : '')));
+    var ul = el('ul', 'rc');
+    PC_CHECKS.forEach(function (c) {
+      var key = c[0], li = el('li'), now = Date.now();
+      var asked = pend[key], waiting = asked && now - asked < CHECK_WAIT_MS, noAnswer = asked && !waiting;
+      var res = live[key] ? { ok: live[key].ok, detail: live[key].detail, when: 'checked just now at ' + live[key].time }
+        : (latest.checks && latest.checks[key] ? { ok: !!latest.checks[key].ok, detail: String(latest.checks[key].detail || ''),
+            when: (latest.date === iso(new Date()) ? 'today ' : longDate(latest.date) + ' ') + latest.time } : null);
+      var ic = el('span', 'ic ' + (waiting ? 'wait' : res ? (res.ok ? 'ok' : 'bad') : 'wait'), waiting ? '\u2026' : res ? (res.ok ? '\u2713' : '\u2717') : '?');
+      var mid = el('div');
+      mid.appendChild(el('div', 'nm', c[1]));
+      if (waiting) mid.appendChild(el('div', 'dt', 'Asked the room PC\u2026 it answers within 30 seconds.'));
+      else if (noAnswer) mid.appendChild(el('div', 'dt bad', 'No answer from ' + pc + ': it may be off, or Owl Manager can\u2019t be reached from it.'));
+      if (res && !waiting) {
+        mid.appendChild(el('div', 'dt' + (res.ok ? '' : ' bad'), res.detail));
+        mid.appendChild(el('div', 'dt', res.when));
+      }
+      var b = el('button', 'run', waiting ? 'Checking' : 'Check now');
+      b.disabled = !!waiting;
+      b.addEventListener('click', function () { runChecks(pc, [key]); });
+      li.appendChild(ic);
+      li.appendChild(mid);
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+
+  // ---------- details panel ----------
+  function openDrawer(name) {
+    openName = name;
+    renderDrawer();
+    $('drawer').classList.add('open');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    $('scrim').classList.add('open');
+    renderManager();
+    $('dClose').focus();
+  }
+  function closeDrawer() {
+    if (!openName) return;
+    openName = null;
+    $('drawer').classList.remove('open');
+    $('drawer').setAttribute('aria-hidden', 'true');
+    $('scrim').classList.remove('open');
+    renderManager();
+  }
+  function renderDrawer() {
+    if (!openName) return;
+    var d = findDevice(openName);
+    if (!d || state.view !== 'manager') { closeDrawer(); return; }
+    $('dThumb').innerHTML = thumbFor(d.type);
+    $('dName').textContent = d.name;
+    var p = pillFor(d);
+    $('dPill').className = p.className;
+    $('dPill').textContent = p.textContent;
+    $('dType').textContent = d.type || '';
+
+    var n = $('dNotice');
+    n.textContent = '';
+    if (!d.online && isActive(updateFor(d.name))) {
+      // Restarting to update: expected, shown under Update below.
+    } else if (!d.online) {
+      n.appendChild(el('div', 'notice red', 'Offline. Check its power and Wi-Fi before the next booking. An offline Owl can\u2019t take an update until it\u2019s back online.'));
+    } else if (d.update) {
+      n.appendChild(el('div', 'notice amber', 'A software update is waiting (now on ' + (d.software || 'unknown') + ').'));
+    }
+
+    var dl = $('dList');
+    dl.textContent = '';
+    var pcs = pcStateFor(d.name);
+    var rows = [['Status', d.status], ['PC', pcs.detail],
+     ['Device Type', d.type], ['Serial Number', d.serial, true],
+     ['SW Version', d.software + (d.update ? '  (update available)' : '')],
+     ['Location', roomOfOwl(d.name) || 'Not set: choose the room below']];
+    if (state.admin) rows.push(['IP Address', d.ip, true]);
+    rows.forEach(function (row) {
+      dl.appendChild(el('dt', '', row[0]));
+      var dd = el('dd');
+      dd.appendChild(el('span', '', row[1] || '\u2014'));
+      if (row[2] && row[1]) {
+        var b = el('button', 'copy', 'Copy');
+        b.addEventListener('click', function () { copy(row[1], row[0]); });
+        dd.appendChild(b);
+      }
+      dl.appendChild(dd);
+    });
+
+    var up = $('dUpdate'), call = callInProgress(roomOfOwl(d.name)), waiting = afterMeeting.indexOf(d.name) >= 0;
+    var upd = updateFor(d.name);
+    var prog = $('dProgress');
+    prog.textContent = '';
+    if (upd) {
+      prog.appendChild(el('div', 'dsec', 'Update'));
+      if (upd.phase !== 'failed') prog.appendChild(stepsFor(upd));
+      prog.appendChild(el('div', 'small', upd.message));
+    }
+    up.hidden = !d.update || isActive(upd);
+    up.textContent = call ? (waiting ? 'You\u2019ll be asked when the meeting ends' : 'Update when the meeting ends') : 'Update this Owl';
+    up.disabled = !d.online || (call && waiting);
+    up.title = d.online ? '' : 'This Owl is offline, so it can\u2019t update until it\u2019s back online.';
+    $('dUpdateNote').hidden = up.hidden;
+    $('dUpdateNote').textContent = call
+      ? 'A meeting is on in ' + roomOfOwl(d.name) + ' (' + (call.app || 'camera in use') + ' since ' + call.start +
+        '). Owls are never updated during a meeting; Owl Manager asks you again once it ends.'
+      : 'Owl Manager presses Update in the Nest for you and shows how it\u2019s going here. The Owl restarts for a few minutes while it updates.';
+    renderRoomChecks(d);
+  }
+
+  // ---------- weekly report ----------
+  var ROOMS = ['Reading Room, Pickering', 'Park Street, Pickering', 'Learning Centre, Pickering', 'MIC, Grosmont MPD'];
+  var CHECKS = [
+    ['kit', 'Kit in place, nothing moved or unplugged'],
+    ['pc', 'PC signed in, no pending restart, power-off locked'],
+    ['windows', 'Windows and Teams up to date'],
+    ['owls', 'Owls online in Nest, firmware current'],
+    ['paired', 'Owl Bar and Owl 4+ paired (LC, MIC)'],
+    ['call', 'Test call: picture, sound both ways, framing'],
+    ['teamviewer', 'TeamViewer session works'],
+    ['card', 'Guidance card present']
+  ];
+  var RESULTS = ['Pass', 'Fixed', 'Fault'];
+  // Saved by the app in Documents\Owl Reports\Health checks.json.
+  var store = { version: 1, roomOwls: {}, weeks: {} };
+  var week = mondayOf(new Date());
+  var saveTimer = null;
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function mondayOf(d) {
+    var m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+    return iso(m);
+  }
+  function addWeeks(isoDate, n) {
+    var p = isoDate.split('-');
+    var d = new Date(+p[0], +p[1] - 1, +p[2] + 7 * n);
+    return iso(d);
+  }
+  function longDate(isoDate) {
+    var p = isoDate.split('-');
+    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function isThisWeek() { return week === mondayOf(new Date()); }
+  function weekData(w) {
+    if (!store.weeks[w]) store.weeks[w] = { rooms: {}, draft: null };
+    var wd = store.weeks[w];
+    ROOMS.forEach(function (r) {
+      if (!wd.rooms[r]) wd.rooms[r] = { result: '', checks: {}, notes: '' };
+    });
+    return wd;
+  }
+  var healthLoaded = false;  // never save over the file before it has been read
+  function saveStore() {
+    if (!healthLoaded) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { send('health:' + JSON.stringify(store)); }, 400);
+  }
+
+  // "Owls online in Nest, firmware current", worked out from the Nest for this week.
+  function owlCheck(room) {
+    var names = store.roomOwls[room] || [];
+    if (!names.length) return null;
+    var problems = [];
+    names.forEach(function (n) {
+      var d = findDevice(n);
+      if (!d) problems.push(n + ' not found');
+      else if (!d.online) problems.push(n + ' offline');
+      else if (d.update) problems.push(n + ' update waiting');
+    });
+    return { ok: problems.length === 0, why: problems.join(', ') };
+  }
+
+  // ---------- room PC results ----------
+  // Sent by OwlRoomCheck.exe on each meeting-room PC, through the app.
+  // roomReports[room][date] = that day's latest report.
+  var roomReports = {}, receiver = null, roomsLoadedOnce = false;
+  var pcAlerts = [];  // [{text, bad}] sign-outs and sign-ins since you last dismissed them
+
+  // A room PC's sign-in as of its latest report today: {pc, room, signedIn, who, time}.
+  function pcSignIn(room) {
+    var r = latestEver(room);
+    if (!r || r.date !== iso(new Date()) || !r.checks || !r.checks.signedIn) return null;
+    var out = { pc: r.pc, room: room, signedIn: !!r.checks.signedIn.ok, who: '', time: '' };
+    var m = /Signed in as (.+)/.exec(String(r.checks.signedIn.detail || ''));
+    if (m) out.who = m[1];
+    // The time of the latest sign-in or sign-out the PC noted.
+    (r.events || []).forEach(function (e) {
+      if (!e) return;
+      var what = String(e.what || '');
+      if (out.signedIn ? /^Signed in/.test(what) : /^Signed out/.test(what)) {
+        out.time = String(e.time || '');
+        if (!out.signedIn) { var w = /\((.+)\)/.exec(what); if (w) out.who = w[1]; }
+      }
+    });
+    return out;
+  }
+  // For an Owl: its room PC, if that PC is signed out now.
+  function pcSignedOut(owlName) {
+    var room = roomOfOwl(owlName), s = room && pcSignIn(room);
+    return s && !s.signedIn ? s : null;
+  }
+
+  function loadRooms(msg) {
+    var before = {};
+    ROOMS.forEach(function (r) { before[r] = pcSignIn(r); });
+    roomReports = {};
+    (msg.reports || []).forEach(function (text) {
+      var r;
+      try { r = JSON.parse(text); } catch (err) { return; }
+      if (!r || typeof r.room !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(r.date) || !r.checks) return;
+      var byDate = roomReports[r.room] = roomReports[r.room] || {};
+      var old = byDate[r.date];
+      if (!old || String(r.time) >= String(old.time)) byDate[r.date] = r;
+    });
+    receiver = msg.receiver || null;
+
+    // Tell you when a room PC is signed out, or signed in again. (Not for what was
+    // already so when the app opened: that just shows as "PC signed out" on its Owls.)
+    var worse = false;
+    if (roomsLoadedOnce) {
+      ROOMS.forEach(function (room) {
+        var was = before[room], now = pcSignIn(room);
+        if (!now || (was && was.signedIn === now.signedIn)) return;
+        if (!was && now.signedIn) return;  // first report of the day, signed in: nothing to say
+        var name = now.pc + ' (' + short(room) + ')';
+        if (!now.signedIn) {
+          pcAlerts.unshift({ bad: true, text: name + ' was logged out' + (now.time ? ' at ' + now.time : '') +
+            (now.who ? ' (' + now.who + ')' : '') + '.' });
+          toast(now.pc + ' in ' + short(room) + ' was logged out');
+          worse = true;
+        } else {
+          pcAlerts.unshift({ bad: false, text: name + ' logged in again' + (now.time ? ' at ' + now.time : '') +
+            (now.who ? ' as ' + now.who : '') + '.' });
+        }
+      });
+      pcAlerts = pcAlerts.slice(0, 10);
+    }
+    roomsLoadedOnce = true;
+    if (worse) send('flash');
+    render();
+    showNextUpdateAsk();  // a meeting may have ended
+  }
+  function weekDates(w) {
+    var p = w.split('-'), out = [];
+    for (var i = 0; i < 7; i++) out.push(iso(new Date(+p[0], +p[1] - 1, +p[2] + i)));
+    return out;
+  }
+  function latestInWeek(room, w) {
+    var byDate = roomReports[room], best = null;
+    if (byDate) weekDates(w).forEach(function (d) { if (byDate[d]) best = byDate[d]; });
+    return best;
+  }
+  function latestEver(room) {
+    var byDate = roomReports[room];
+    if (!byDate) return null;
+    var dates = Object.keys(byDate).sort();
+    return dates.length ? byDate[dates[dates.length - 1]] : null;
+  }
+  function pcPart(r, k) {
+    var c = r.checks && r.checks[k];
+    return c && typeof c === 'object' ? { ok: !!c.ok, detail: String(c.detail || '') } : { ok: false, detail: k + ' not reported' };
+  }
+  // The checks a room PC does itself, from its latest report in the week shown.
+  var PC_PARTS = { kit: ['kit'], pc: ['signedIn', 'restart', 'power'], windows: ['windows', 'teams'], teamviewer: ['teamviewer'] };
+  function pcCheck(room, key, w) {
+    if (!PC_PARTS[key]) return null;
+    var r = latestInWeek(room, w);
+    if (!r) return null;
+    var parts = PC_PARTS[key].map(function (k) { return pcPart(r, k); });
+    var bad = parts.filter(function (p) { return !p.ok; });
+    return {
+      ok: !bad.length,
+      why: bad.map(function (p) { return p.detail; }).join('; '),
+      detail: parts.map(function (p) { return p.detail; }).join('\n') + '\n(room PC ' + r.pc + ', ' + longDate(r.date) + ' ' + r.time + ')'
+    };
+  }
+  // One day of a room's week: used, not used, or no report (PC off).
+  function dayStatus(room, d) {
+    var today = iso(new Date());
+    if (d > today) return { cls: 'future', text: '\u2013', sub: '' };
+    var r = roomReports[room] && roomReports[room][d];
+    var dp = d.split('-'), weekend = [0, 6].indexOf(new Date(+dp[0], +dp[1] - 1, +dp[2]).getDay()) >= 0;
+    if (!r && weekend) return { cls: 'off', text: 'Off', sub: '', title: 'Weekend: the room PC sent nothing, so it was off.' };
+    if (!r) return { cls: 'none', text: 'No report', sub: '', title: 'The room PC sent nothing this day. It was probably switched off.' };
+    var u = r.usage || {}, s = Array.isArray(u.sessions) ? u.sessions : [];
+    if (u.used && s.length) {
+      var last = s[s.length - 1];
+      var list = s.map(function (x) { return x.start + '\u2013' + (x.inUse ? 'in use' : x.end) + '  ' + x.app; });
+      return {
+        cls: 'used', text: 'Used', used: true, times: s[0].start + '\u2013' + (last.inUse ? 'now' : last.end),
+        sub: s.length === 1 ? s[0].start + '\u2013' + (last.inUse ? 'now' : last.end) : s.length + ' times',
+        title: 'The Owl was used:\n' + list.join('\n'), list: list
+      };
+    }
+    return {
+      cls: 'idle', text: d === today ? 'Not yet' : 'Not used', sub: '',
+      title: 'The PC was on (checked up to ' + r.time + ') but nothing used the Owl\u2019s camera or microphone.'
+    };
+  }
+  function short(room) { return room.split(',')[0]; }
+  // Room use and power lock for the Friday update, from the room PCs.
+  function roomUseSummary(w) {
+    var today = iso(new Date()), used = [], idle = [], silent = [], locked = [], notLocked = [];
+    ROOMS.forEach(function (room) {
+      if (!roomReports[room]) return;
+      var days = weekDates(w).slice(0, 5).filter(function (d) { return d <= today; });
+      var n = 0, none = 0;
+      days.forEach(function (d) { var st = dayStatus(room, d); if (st.used) n++; if (st.cls === 'none') none++; });
+      if (n) used.push(short(room) + ' used on ' + n + ' of ' + days.length + ' day' + (days.length === 1 ? '' : 's'));
+      else if (none === days.length) silent.push(short(room));
+      else idle.push(short(room));
+      var r = latestInWeek(room, w);
+      if (r) (pcPart(r, 'power').ok ? locked : notLocked).push(short(room));
+    });
+    return { any: used.length + idle.length + silent.length > 0, used: used, idle: idle, silent: silent, locked: locked, notLocked: notLocked };
+  }
+
+  function counts() {
+    var all = state.devices || [], offline = 0, updates = 0;
+    all.forEach(function (d) { if (!d.online) offline++; if (d.update) updates++; });
+    return { total: all.length, online: all.length - offline, offline: offline, updates: updates };
+  }
+  function namesList(list) {
+    if (list.length <= 1) return list.join('');
+    return list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+  }
+
+  function healthSummary(w) {
+    var wd = weekData(w), done = [], tally = { Pass: 0, Fixed: 0, Fault: 0 }, notes = [], todo = [];
+    ROOMS.forEach(function (r) {
+      var x = wd.rooms[r];
+      if (x.result) { done.push(r); tally[x.result]++; } else todo.push(r);
+      if (x.notes && (x.result === 'Fault' || x.result === 'Fixed')) {
+        notes.push(r.split(',')[0] + ': ' + x.notes.trim().replace(/[.\s]+$/, ''));
+      }
+    });
+    return { done: done, todo: todo, tally: tally, notes: notes };
+  }
+
+  function fridayDraft() {
+    var c = counts(), all = state.devices || [];
+    var down = all.filter(function (d) { return !d.online; }).map(function (d) { return d.name; });
+    var upd = all.filter(function (d) { return d.update; }).map(function (d) { return d.name; });
+    var s = 'Action 2 - Updates: Owl automatic updates are managed through the Nest. ' +
+      c.online + ' of ' + c.total + ' Owl devices online';
+    s += c.updates === 0 ? ', all on current software. ' : '; ' + c.updates + ' with an update outstanding. ';
+    if (c.offline + c.updates === 0) s += 'On track.';
+    else {
+      var parts = [];
+      if (down.length) parts.push(namesList(down) + (down.length > 1 ? ' are' : ' is') + ' back online');
+      if (upd.length) parts.push(namesList(upd) + (upd.length > 1 ? ' are' : ' is') + ' updated');
+      s += 'At risk until ' + parts.join(' and ') + '.';
+    }
+    var h = healthSummary(week);
+    var hc = 'Action 7 - Weekly health check: ';
+    if (!h.done.length) hc += '[not done yet this week]';
+    else {
+      var bits = [];
+      RESULTS.forEach(function (r) { if (h.tally[r]) bits.push(h.tally[r] + ' ' + r.toLowerCase()); });
+      hc += h.done.length + ' of ' + ROOMS.length + ' rooms checked (w/c ' + longDate(week) + '): ' + bits.join(', ') + '.';
+      if (h.notes.length) hc += ' ' + h.notes.join('; ') + '.';
+      if (h.todo.length) hc += ' Still to check: ' + namesList(h.todo.map(function (r) { return r.split(',')[0]; })) + '.';
+    }
+    var use = roomUseSummary(week);
+    if (use.any) {
+      var u = [];
+      if (use.used.length) u.push(use.used.join(', '));
+      if (use.idle.length) u.push(namesList(use.idle) + ' not used');
+      if (use.silent.length) u.push(namesList(use.silent) + ' sent no reports (PC off)');
+      hc += ' Room use this week: ' + u.join('; ') + '.';
+    }
+    var a8 = 'Action 8 - Always on: ';
+    if (use.locked.length + use.notLocked.length) {
+      a8 += use.locked.length ? 'PCs locked on: ' + namesList(use.locked) + '.' : 'No room PCs locked on yet.';
+      if (use.notLocked.length) a8 += ' Not yet locked on: ' + namesList(use.notLocked) + '.';
+      a8 += ' [auto power-on progress]';
+    } else {
+      a8 += '[PCs locked on / auto power-on progress]';
+    }
+    return [s, hc,
+      'Action 5 - PLC / Trust meetings: [start times, any time lost and why]',
+      a8,
+      'Decisions needed from the Executive: [none / list]'].join('\n');
+  }
+  function fridayText() {
+    var wd = weekData(week);
+    return wd.draft !== null && wd.draft !== undefined ? wd.draft : fridayDraft();
+  }
+
+  function renderReport() {
+    var c = counts(), all = state.devices || [];
+    $('weekLabel').textContent = 'Week commencing ' + longDate(week) + (isThisWeek() ? ' (this week)' : '');
+    $('weekNext').disabled = isThisWeek();
+    $('rWhen').textContent = state.lastChecked ? '\u00b7  Owls checked ' + state.lastChecked : '';
+    $('rStatusNote').textContent = state.checking ? 'Checking the Owls in the Nest\u2026' : (isThisWeek() ? '' : 'Live from the Nest now, not as it was that week');
+
+    var v = $('rVerdict');
+    if (!all.length) { v.className = 'verdict wait'; v.textContent = state.checking ? 'Checking the Owls in the Nest\u2026' : 'No Owl data yet. Press F5 to check the Nest.'; }
+    else if (c.offline + c.updates === 0) { v.className = 'verdict ok'; v.textContent = 'All OK: every Owl is online and up to date.'; }
+    else { v.className = 'verdict bad'; v.textContent = 'Needs attention: ' + (c.offline + c.updates) + ' issue' + (c.offline + c.updates === 1 ? '' : 's') + '.'; }
+
+    var tiles = $('rTiles');
+    tiles.textContent = '';
+    [[c.total, 'Owls', null], [c.online, 'Online', '#22a447'], [c.offline, 'Offline', c.offline ? '#d8443f' : '#b8b8c0'],
+     [c.updates, 'Updates waiting', c.updates ? '#f2994a' : '#b8b8c0']].forEach(function (t) {
+      var tile = el('div', 'tile');
+      tile.appendChild(el('div', 'n', String(t[0])));
+      var l = el('div', 'l');
+      if (t[2]) { var dot = el('span', 'dot'); dot.style.background = t[2]; l.appendChild(dot); }
+      l.appendChild(document.createTextNode(t[1]));
+      tile.appendChild(l);
+      tiles.appendChild(tile);
+    });
+
+    var pl = $('rProblems');
+    pl.textContent = '';
+    all.forEach(function (d) {
+      if (!d.online) {
+        var li = el('li');
+        li.appendChild(el('strong', '', d.name));
+        li.appendChild(document.createTextNode(' (' + d.type + ') is offline. '));
+        li.appendChild(el('span', 'why', 'Check its power and Wi-Fi before the next booking: an offline Owl misses its overnight updates, then updates and may lose its pairing at the start of the next meeting.'));
+        pl.appendChild(li);
+      }
+      if (d.update) {
+        var li2 = el('li');
+        li2.appendChild(el('strong', '', d.name));
+        li2.appendChild(document.createTextNode(' (' + d.type + ') has a software update waiting (now on ' + d.software + ').'));
+        pl.appendChild(li2);
+      }
+    });
+
+    renderRooms();
+
+    var f = $('friday');
+    if (document.activeElement !== f) f.value = fridayText();
+    var wd = weekData(week);
+    $('resetFriday').hidden = wd.draft === null || wd.draft === undefined;
+  }
+
+  function renderRooms() {
+    var wd = weekData(week), box = $('rooms'), live = isThisWeek();
+    var h = healthSummary(week);
+    $('hcProgress').textContent = h.done.length + ' of ' + ROOMS.length + ' rooms done';
+    // Keep the cursor where it is while someone types a note.
+    var focused = document.activeElement && document.activeElement.getAttribute('data-room');
+    if (focused && box.contains(document.activeElement)) return;
+    box.textContent = '';
+    var changed = false;
+    var rw = $('receiverWarn');
+    rw.hidden = !receiver || receiver.listening;
+    rw.textContent = receiver && !receiver.listening ? 'Owl Manager can\u2019t receive the room PCs\u2019 checks: ' + receiver.error + '.' : '';
+    ROOMS.forEach(function (room) {
+      var x = wd.rooms[room];
+      function setAuto(k, v) { if (x.checks[k] !== v) { x.checks[k] = v; changed = true; } }
+      if (live) {
+        var auto = owlCheck(room);
+        if (auto) setAuto('owls', auto.ok);
+      }
+      Object.keys(PC_PARTS).forEach(function (k) {
+        var a = pcCheck(room, k, week);
+        if (a) setAuto(k, a.ok);
+      });
+      var card = el('div', 'room' + (x.result === 'Fault' ? ' fault' : (x.result ? ' done' : '')));
+      var head = el('div', 'room-head');
+      head.appendChild(el('h3', '', room));
+      var seg = el('div', 'seg');
+      RESULTS.forEach(function (r) {
+        var b = el('button', r.toLowerCase() + (x.result === r ? ' on' : ''), r);
+        b.title = x.result === r ? 'Click again to clear' : 'Result: ' + r;
+        b.addEventListener('click', function () {
+          x.result = x.result === r ? '' : r;
+          saveStore();
+          renderReport();
+        });
+        seg.appendChild(b);
+      });
+      head.appendChild(seg);
+      card.appendChild(head);
+
+      // The room PC's own report: which PC, when it last reported, and the week day by day.
+      var pcl = el('div', 'pcline'), latest = latestEver(room), todayIso = iso(new Date());
+      if (latest) {
+        pcl.appendChild(el('span', '', 'Room PC ' + latest.pc + ' \u00b7 last check ' +
+          (latest.date === todayIso ? 'today ' : longDate(latest.date) + ' ') + latest.time));
+        if (latest.date < todayIso && live) pcl.appendChild(el('span', 'warn', 'Nothing today yet: is the PC on?'));
+      } else {
+        pcl.appendChild(el('span', '', 'No room PC reporting yet. Use Set up room PCs to install the check on it.'));
+      }
+      card.appendChild(pcl);
+      if (latest) {
+        var strip = el('div', 'week-strip');
+        weekDates(week).forEach(function (d) {
+          var st = dayStatus(room, d), p = d.split('-');
+          var cell = el('div', 'day ' + st.cls + (d === todayIso ? ' today' : ''));
+          cell.appendChild(el('b', '', new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + (+p[2])));
+          cell.appendChild(document.createTextNode(st.text));
+          if (st.sub) cell.appendChild(el('small', '', st.sub));
+          if (st.title) cell.title = st.title;
+          strip.appendChild(cell);
+        });
+        card.appendChild(strip);
+      }
+
+      var ul = el('ul', 'checks');
+      CHECKS.forEach(function (ck) {
+        var li = el('li');
+        var id = 'c_' + ROOMS.indexOf(room) + '_' + ck[0];
+        var box2 = el('input');
+        box2.type = 'checkbox';
+        box2.id = id;
+        box2.checked = !!x.checks[ck[0]];
+        var label = el('label', '', ck[1]);
+        label.htmlFor = id;
+        var auto = ck[0] === 'owls' && live ? owlCheck(room) : null;
+        var pcAuto = pcCheck(room, ck[0], week);
+        if (auto) {
+          box2.disabled = true;
+          var tag = el('span', 'auto' + (auto.ok ? '' : ' bad'), auto.ok ? 'from the Nest' : auto.why);
+          label.appendChild(tag);
+        } else if (pcAuto) {
+          box2.disabled = true;
+          var tag2 = el('span', 'auto pc' + (pcAuto.ok ? '' : ' bad'), pcAuto.ok ? 'from the room PC' : pcAuto.why);
+          tag2.title = pcAuto.detail;
+          label.appendChild(tag2);
+        } else {
+          box2.addEventListener('change', function () {
+            x.checks[ck[0]] = box2.checked;
+            saveStore();
+            renderReport();
+          });
+        }
+        li.appendChild(box2);
+        li.appendChild(label);
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+
+      var pick = el('div', 'owlpick');
+      pick.appendChild(document.createTextNode('Owls in this room:'));
+      var mine = store.roomOwls[room] || [];
+      var names = (state.devices || []).map(function (d) { return d.name; });
+      mine.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+      if (!names.length) pick.appendChild(document.createTextNode(' (shown once the Owls are checked)'));
+      names.forEach(function (n) {
+        var on = mine.indexOf(n) >= 0, d = findDevice(n);
+        var chipB = el('button', 'owlchip' + (on ? ' on' : '') + (on && (!d || !d.online) ? ' down' : ''), n);
+        chipB.title = on ? 'In this room. Click to remove.' : 'Click if this Owl is in ' + room;
+        chipB.addEventListener('click', function () {
+          var list = store.roomOwls[room] = (store.roomOwls[room] || []).slice();
+          var i = list.indexOf(n);
+          if (i >= 0) list.splice(i, 1); else list.push(n);
+          saveStore();
+          renderReport();
+        });
+        pick.appendChild(chipB);
+      });
+      card.appendChild(pick);
+
+      var notes = el('textarea');
+      notes.placeholder = 'Faults found / fixed';
+      notes.value = x.notes || '';
+      notes.setAttribute('data-room', room);
+      notes.addEventListener('input', function () { x.notes = notes.value; saveStore(); });
+      notes.addEventListener('blur', function () { renderReport(); });
+      card.appendChild(notes);
+      box.appendChild(card);
+    });
+    if (changed) saveStore();  // keep the ticks the room PCs and the Nest filled in
+  }
+
+  function openReport() {
+    page = 'report';
+    closeDrawer();
+    render();
+    $('reportPage').querySelector('.r-scroll').scrollTop = 0;
+  }
+  function closeReport() {
+    page = 'devices';
+    render();
+  }
+
+  // A standalone, printable report page built from the same data. Built with DOM
+  // calls, so everything from the Nest is escaped; it holds no scripts.
+  function buildReportHtml() {
+    var doc = document.implementation.createHTMLDocument('NYMR Owl report');
+    var c = counts(), all = state.devices || [], wd = weekData(week), h = healthSummary(week);
+    function E(tag, cls, text, parent) {
+      var e = doc.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined && text !== null) e.textContent = text;
+      if (parent) parent.appendChild(e);
+      return e;
+    }
+    var meta = doc.createElement('meta');
+    meta.setAttribute('charset', 'utf-8');
+    doc.head.appendChild(meta);
+    doc.title = 'NYMR Owl report, w/c ' + longDate(week);
+    E('style', '', REPORT_CSS, doc.head);
+    var b = doc.body;
+
+    var top = E('header', 'top', null, b);
+    var brand = E('div', 'brand', null, top);
+    E('span', 'logo', 'NYMR', brand);
+    E('span', 'tag', 'Owl Manager', brand);
+    E('h1', '', 'Meeting Owls weekly report', top);
+    E('div', 'meta', 'Week commencing ' + longDate(week) + '  \u00b7  Owls checked in the Owl Labs Nest ' + (state.lastChecked || 'not yet'), top);
+
+    var s1 = E('section', '', null, b);
+    E('h2', '', 'Owl status', s1);
+    var issues = c.offline + c.updates;
+    E('div', 'verdict ' + (issues ? 'bad' : 'ok'), issues ? 'Needs attention: ' + issues + ' issue' + (issues === 1 ? '' : 's') : 'All OK: every Owl is online and up to date', s1);
+    var tiles = E('div', 'tiles', null, s1);
+    [[c.total, 'Owls'], [c.online, 'Online'], [c.offline, 'Offline'], [c.updates, 'Updates waiting']].forEach(function (t, i) {
+      var tile = E('div', 'tile' + (i === 2 && t[0] ? ' red' : '') + (i === 3 && t[0] ? ' amber' : ''), null, tiles);
+      E('div', 'n', String(t[0]), tile);
+      E('div', 'l', t[1], tile);
+    });
+    var probs = all.filter(function (d) { return !d.online || d.update; });
+    if (probs.length) {
+      var ul = E('ul', 'problems', null, s1);
+      all.forEach(function (d) {
+        if (!d.online) E('li', '', d.name + ' (' + d.type + ') is offline. Check its power and Wi-Fi before the next booking.', ul);
+        if (d.update) E('li', '', d.name + ' (' + d.type + ') has a software update waiting (now on ' + d.software + ').', ul);
+      });
+    }
+    var t = E('table', 'devices', null, s1);
+    var hr = E('tr', '', null, E('thead', '', null, t));
+    ['Owl', 'Status', 'Location', 'Type', 'Software', 'Serial'].concat(state.admin ? ['IP address'] : [])
+      .forEach(function (x) { E('th', '', x, hr); });
+    var tb = E('tbody', '', null, t);
+    all.forEach(function (d) {
+      var tr = E('tr', '', null, tb);
+      E('td', 'b', d.name, tr);
+      E('span', 'pill ' + (d.online ? 'on' : 'off'), d.status, E('td', '', null, tr));
+      E('td', '', roomOfOwl(d.name) || '\u2013', tr);
+      E('td', '', d.type, tr);
+      E('td', '', d.software + (d.update ? '  \u2022 update waiting' : ''), tr);
+      E('td', '', d.serial, tr);
+      if (state.admin) E('td', '', d.ip, tr);
+    });
+
+    var s2 = E('section', '', null, b);
+    E('h2', '', 'Weekly health check', s2);
+    E('div', 'meta', h.done.length + ' of ' + ROOMS.length + ' rooms checked', s2);
+    var ht = E('table', 'health', null, s2);
+    var hh = E('tr', '', null, E('thead', '', null, ht));
+    E('th', '', 'Check', hh);
+    ROOMS.forEach(function (r) { E('th', 'c', r.split(',')[0], hh); });
+    var hb = E('tbody', '', null, ht);
+    var rr = E('tr', 'result', null, hb);
+    E('td', 'b', 'Result', rr);
+    ROOMS.forEach(function (r) {
+      var res = wd.rooms[r].result;
+      E('span', 'pill ' + (res ? res.toLowerCase() : 'none'), res || 'Not checked', E('td', 'c', null, rr));
+    });
+    CHECKS.forEach(function (ck) {
+      var tr = E('tr', '', null, hb);
+      E('td', '', ck[1], tr);
+      ROOMS.forEach(function (r) {
+        var x = wd.rooms[r];
+        var td = E('td', 'c', null, tr);
+        if (!x.result && !Object.keys(x.checks).some(function (k) { return x.checks[k]; })) { E('span', 'dash', '\u2013', td); return; }
+        E('span', x.checks[ck[0]] ? 'yes' : 'no', x.checks[ck[0]] ? '\u2713' : '\u2717', td);
+      });
+    });
+    var or = E('tr', '', null, hb);
+    E('td', '', 'Owl devices', or);
+    ROOMS.forEach(function (r) { E('td', 'c small', (store.roomOwls[r] || []).join(', ') || '\u2013', or); });
+    var nr = E('tr', '', null, hb);
+    E('td', '', 'Faults found / fixed', nr);
+    ROOMS.forEach(function (r) { E('td', 'small', wd.rooms[r].notes || '', nr); });
+
+    // Room use, day by day, from the room PCs.
+    if (ROOMS.some(function (r) { return roomReports[r]; })) {
+      E('h3', '', 'Room use, from the room PCs', s2);
+      var ut = E('table', 'use', null, s2);
+      var uh = E('tr', '', null, E('thead', '', null, ut));
+      E('th', '', 'Room', uh);
+      weekDates(week).forEach(function (d) {
+        var p = d.split('-');
+        E('th', 'c', new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }), uh);
+      });
+      var ub = E('tbody', '', null, ut);
+      ROOMS.forEach(function (r) {
+        var tr = E('tr', '', null, ub);
+        var name = E('td', 'b', short(r), tr);
+        var lr = latestEver(r);
+        if (lr) E('div', 'small', lr.pc, name);
+        weekDates(week).forEach(function (d) {
+          var td = E('td', 'c small', null, tr);
+          if (!roomReports[r]) { E('span', 'dash', '\u2013', td); return; }
+          var st = dayStatus(r, d);
+          if (st.cls === 'future') { E('span', 'dash', '\u2013', td); return; }
+          E('span', 'pill ' + ({ used: 'pass', idle: 'fixed', none: 'fault', off: 'none' })[st.cls], st.text, td);
+          if (st.list) st.list.forEach(function (line) { E('div', 'when', line, td); });
+        });
+      });
+      E('div', 'meta', 'Used: an app used the Owl\u2019s camera or microphone. Not used: the PC was on but the Owl wasn\u2019t used. No report: the room PC sent nothing that day, so it was probably off.', s2).style.marginTop = '10px';
+    }
+
+    var s3 = E('section', '', null, b);
+    E('h2', '', 'Friday update to Chris', s3);
+    E('div', 'friday', fridayText(), s3);
+
+    E('footer', '', 'Produced by NYMR Owl Manager from the Owl Labs Nest and the weekly room health check.', b);
+    return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+  }
+
+  var REPORT_CSS = [
+    '*{box-sizing:border-box}body{margin:0;background:#f5f5f6;color:#1b1b1f;font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}',
+    'header.top{background:#5b5cf6;color:#fff;padding:26px 48px 28px}',
+    '.brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}.logo{font-weight:800;font-size:20px}.tag{font-size:13px;opacity:.85;border-left:1px solid rgba(255,255,255,.4);padding-left:12px}',
+    'h1{margin:0;font-size:32px;font-weight:600;letter-spacing:-.4px}header.top .meta{color:#fff;opacity:.92;margin:6px 0 0;font-size:14px}',
+    'section{background:#fff;margin:18px 48px;border-radius:14px;padding:22px 26px;box-shadow:0 1px 2px rgba(0,0,0,.05)}',
+    'h2{margin:0 0 14px;font-size:19px}.meta{color:#6b6b73;font-size:13.5px;margin:-8px 0 12px}',
+    '.verdict{border-radius:10px;padding:12px 16px;font-weight:600;margin-bottom:14px}.verdict.ok{background:#dcf5e1;color:#1e9440}.verdict.bad{background:#fff2e2;color:#a8570f}',
+    '.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.tile{border:1px solid #e7e7ea;border-radius:12px;padding:12px 16px}.tile .n{font-size:28px;font-weight:600}.tile .l{font-size:13px;color:#6b6b73}',
+    '.tile.red .n{color:#c62f2b}.tile.amber .n{color:#d9822b}',
+    '.problems{margin:14px 0 4px;padding-left:20px}.problems li{margin:3px 0}',
+    'table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px}th{text-align:left;font-weight:600;padding:8px 10px;border-bottom:2px solid #e7e7ea}td{padding:8px 10px;border-bottom:1px solid #eeeef1;vertical-align:top}',
+    '.b{font-weight:700}.c{text-align:center}.small{font-size:12.5px;color:#55555c}',
+    '.pill{display:inline-block;white-space:nowrap;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:600}.pill.on,.pill.pass{background:#dcf5e1;color:#1e9440}.pill.off,.pill.fault{background:#fde2e2;color:#c62f2b}.pill.fixed{background:#fff6cf;color:#8a6d00}.pill.none{background:#eeeef1;color:#6b6b73}',
+    '.yes{color:#1e9440;font-weight:700}.no{color:#c62f2b;font-weight:700}.dash{color:#b8b8c0}',
+    'h3{margin:22px 0 4px;font-size:16px}.when{font-size:11px;color:#55555c;margin-top:3px;white-space:nowrap}table.use td{vertical-align:top}',
+    '.friday{white-space:pre-wrap;background:#f7f7fa;border:1px solid #e7e7ea;border-radius:10px;padding:14px 16px;font-size:14px}',
+    'footer{color:#8a8a92;font-size:12px;margin:8px 48px 30px}',
+    '@media print{body{background:#fff}header.top{-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:18px 24px}section{box-shadow:none;border:1px solid #e7e7ea;margin:12px 0;break-inside:avoid}footer{margin:8px 0}.verdict,.pill,.tile{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
+  ].join('\n');
+
+  function printReport() {
+    var f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-10px';
+    document.body.appendChild(f);
+    f.srcdoc = buildReportHtml();
+    f.onload = function () {
+      f.contentWindow.focus();
+      f.contentWindow.print();
+      setTimeout(function () { f.remove(); }, 1000);
+    };
+  }
+
+  // ---------- "Update this Owl?" when an Owl comes online with an update waiting ----------
+  var updateQueue = [];    // Owl names waiting to be asked about
+  var updateAsked = {};    // name -> true: already asked (or already so when the app opened)
+  var askingFor = null;
+
+  function setState(s) {
+    var before = state && state.devices, hadList = !!(before && before.length);
+    state = s;
+    if (state.view !== 'manager') page = 'devices';
+    if (s.devices && s.devices.length) noteUpdateChanges(hadList ? before : null, s.devices);
+    render();
+    showNextUpdateAsk();
+  }
+
+  function noteUpdateChanges(before, after) {
+    var was = {};
+    (before || []).forEach(function (d) { was[d.name] = d; });
+    after.forEach(function (d) {
+      var u = updateFor(d.name);
+      if (u && u.phase !== 'failed') { updateAsked[d.name] = true; return; }  // being updated from here already
+      if (!d.online || !d.update) { delete updateAsked[d.name]; return; }  // ask again next time it comes back
+      if (updateAsked[d.name]) return;
+      updateAsked[d.name] = true;
+      if (!before) return;  // already online with an update when the app opened: not new
+      var b = was[d.name];
+      if (b && b.online && b.update) return;
+      if (updateQueue.indexOf(d.name) < 0) updateQueue.push(d.name);
+    });
+  }
+
+  // A meeting in progress in the Owl's room: its room PC's camera or microphone is in
+  // use, from the PC's latest report today. (A report over 20 minutes old doesn't count:
+  // the PC reports every 15 minutes, so it's off.)
+  function callInProgress(room) {
+    var r = room && latestEver(room);
+    if (!r || r.date !== iso(new Date()) || !r.usage) return null;
+    var m = /^(\d\d):(\d\d)/.exec(String(r.time || '')), now = new Date();
+    if (!m || now.getHours() * 60 + now.getMinutes() - (+m[1] * 60 + +m[2]) > 20) return null;
+    var open = (r.usage.sessions || []).filter(function (s) { return s && s.inUse; });
+    return open.length ? open[open.length - 1] : null;
+  }
+
+  var afterMeeting = [];  // Owls held back until the meeting in their room ends
+  var afterMeetingDone = {};  // name -> true: asked because a meeting just ended
+  function holdForMeeting(name, quiet) {
+    if (afterMeeting.indexOf(name) >= 0) return;
+    afterMeeting.push(name);
+    var room = roomOfOwl(name);
+    if (!quiet) toast(name + ' has an update waiting. A meeting is on in ' + short(room) + ', so you\u2019ll be asked when it ends.');
+  }
+
+  function showNextUpdateAsk() {
+    // Meetings that have ended: their Owls go back in the queue.
+    afterMeeting = afterMeeting.filter(function (n) {
+      var od = findDevice(n);
+      if (!od || !od.online || !od.update) return false;
+      if (callInProgress(roomOfOwl(n))) return true;
+      if (updateQueue.indexOf(n) < 0) updateQueue.unshift(n);
+      afterMeetingDone[n] = true;
+      return false;
+    });
+    if (askingFor || state.view !== 'manager') return;
+    while (updateQueue.length) {
+      var name = updateQueue.shift(), d = findDevice(name);
+      if (!d || !d.online || !d.update) continue;  // no longer applies
+      var room = roomOfOwl(name);
+      if (callInProgress(room)) { holdForMeeting(name); continue; }  // never during a meeting
+      askingFor = name;
+      $('upThumb').innerHTML = thumbFor(d.type);
+      $('upTitle').textContent = 'Update ' + d.name + '?';
+      $('upSub').textContent = d.type + (room ? ' \u00b7 ' + room : '');
+      $('upText').textContent = (afterMeetingDone[name] ? 'The meeting in ' + short(room) + ' has finished. ' : '') +
+        d.name + ' is online and has a software update waiting (it\u2019s on ' +
+        (d.software || 'an older version') + '). Would you like to update it now?';
+      delete afterMeetingDone[name];
+      var warn = $('upWarn');
+      warn.textContent = '';
+      var pcKnown = room && pcSignIn(room);
+      warn.appendChild(el('div', 'notice amber', pcKnown
+        ? 'No meeting is on in ' + short(room) + ' right now. Owl Manager presses Update in the Nest for you and shows how it\u2019s going. The Owl restarts for a few minutes.'
+        : 'Owl Manager can\u2019t tell whether a meeting is on: ' + (room ? short(room) + '\u2019s PC hasn\u2019t reported today.' : 'this Owl isn\u2019t in a room yet.') +
+          ' Check the room is free first. The Owl restarts for a few minutes.'));
+      $('upScrim').hidden = false;
+      $('upYes').focus();
+      send('flash');
+      return;
+    }
+  }
+  function closeUpdateAsk() {
+    askingFor = null;
+    $('upScrim').hidden = true;
+  }
+
+  function render() {
+    renderBar();
+    $('devicesPage').hidden = page !== 'devices';
+    $('reportPage').hidden = page !== 'report';
+    $('keys').textContent = page === 'report'
+      ? 'Answers save as you go \u00b7 F5 refresh \u00b7 Ctrl+P print \u00b7 Esc back'
+      : 'Click an Owl for details \u00b7 F5 refresh \u00b7 Ctrl+F search';
+    if (state.view === 'manager') {
+      if (page === 'report') renderReport(); else renderManager();
+    }
+    if (openName) renderDrawer();
+  }
+
+  // Starts an update unless a meeting is on in the Owl's room; then it waits for the end.
+  function updateOwl(name) {
+    if (!name) return;
+    if (callInProgress(roomOfOwl(name))) {
+      holdForMeeting(name);
+      if (openName) renderDrawer();
+      return;
+    }
+    send('update:' + name);
+  }
+  $('upYes').addEventListener('click', function () {
+    var name = askingFor;
+    closeUpdateAsk();
+    updateOwl(name);
+  });
+  $('upNo').addEventListener('click', function () { closeUpdateAsk(); showNextUpdateAsk(); });
+  document.addEventListener('keydown', function (e) {
+    if (askingFor && e.key === 'Escape') {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      closeUpdateAsk();
+      showNextUpdateAsk();
+    }
+  }, true);
+
+  $('keepSignedIn').addEventListener('change', function () { send('keepsignedin:' + (this.checked ? '1' : '0')); });
+
+  $('pcAlertsDismiss').addEventListener('click', function () { pcAlerts = []; render(); });
+
+  // ---------- wiring ----------
+  ['refresh', 'opennest', 'signout', 'back', 'forgetlogin',
+   'min', 'max', 'close', 'dismiss'].forEach(function (id) {
+    $(id).addEventListener('click', function () { send(id); });
+  });
+  // Weekly report: open it at once, and check the Owls so it shows fresh data.
+  $('report').addEventListener('click', function () {
+    week = mondayOf(new Date());
+    openReport();
+    send('refresh');
+  });
+  $('reportBack').addEventListener('click', closeReport);
+  $('weekPrev').addEventListener('click', function () { week = addWeeks(week, -1); renderReport(); });
+  $('setupRooms').addEventListener('click', function () { send('setup:' + ROOMS.join('\n')); });
+  $('weekNext').addEventListener('click', function () { if (!isThisWeek()) { week = addWeeks(week, 1); renderReport(); } });
+  $('friday').addEventListener('input', function () {
+    weekData(week).draft = this.value;
+    $('resetFriday').hidden = false;
+    saveStore();
+  });
+  $('resetFriday').addEventListener('click', function () {
+    weekData(week).draft = null;
+    saveStore();
+    $('friday').value = fridayText();
+    $('resetFriday').hidden = true;
+  });
+  $('copyFriday').addEventListener('click', function () { copy(fridayText().replace(/\n/g, '\r\n'), 'Friday update'); });
+  $('printReport').addEventListener('click', printReport);
+  $('saveReport').addEventListener('click', function () {
+    send('savereport:' + buildReportHtml());
+    toast('Report saved to Documents\\Owl Reports');
+  });
+  $('dClose').addEventListener('click', closeDrawer);
+  $('scrim').addEventListener('click', closeDrawer);
+  $('dOpen').addEventListener('click', function () { if (openName) send('open:' + openName); });
+  $('dUpdate').addEventListener('click', function () { updateOwl(openName); });
+  $('dCopy').addEventListener('click', function () {
+    var d = findDevice(openName);
+    if (!d) return;
+    var lines = [d.name, 'Status: ' + d.status, 'PC: ' + pcStateFor(d.name).label, 'Type: ' + d.type, 'Serial: ' + d.serial,
+          'Software: ' + d.software + (d.update ? ' (update available)' : ''),
+          'Location: ' + (roomOfOwl(d.name) || 'not set')];
+    if (state.admin && d.ip) lines.push('IP: ' + d.ip);
+    copy(lines.join('\r\n'), 'Details');
+  });
+  $('search').addEventListener('input', function () { query = this.value.trim(); renderManager(); });
+  Array.prototype.forEach.call($('headRow').children, function (th) {
+    th.addEventListener('click', function () {
+      var key = th.getAttribute('data-key');
+      if (sortKey !== key) { sortKey = key; sortDir = 1; }
+      else if (sortDir === 1) { sortDir = -1; }
+      else { sortKey = null; sortDir = 1; }
+      renderManager();
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (state.view !== 'manager') return;
+    if (e.key === 'F5') { e.preventDefault(); send('refresh'); }
+    else if (page === 'report') {
+      if (e.key === 'Escape' && !e.target.closest('textarea')) closeReport();
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); printReport(); }
+    }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
+    else if (e.key === 'Escape') {
+      if (openName) closeDrawer();
+      else if (query) { $('search').value = ''; query = ''; renderManager(); }
+    }
+  });
+  document.addEventListener('contextmenu', function (e) {
+    if (!e.target.closest('input, textarea')) e.preventDefault();
+  });
+
+  // The saved health checks arrive once, when the screen starts.
+  function loadHealth(text) {
+    try {
+      var s = JSON.parse(text || '{}');
+      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks };
+      healthLoaded = true;
+    } catch (err) { /* keep an empty log rather than lose the screen, and don't save over it */ }
+    render();
+  }
+
+  if (webview) {
+    webview.addEventListener('message', function (e) {
+      if (!e.data) return;
+      if (e.data.type === 'state') {
+        setState(e.data);
+      } else if (e.data.type === 'health') {
+        loadHealth(e.data.json);
+      } else if (e.data.type === 'rooms') {
+        loadRooms(e.data);
+      } else if (e.data.type === 'live') {
+        loadLive(e.data);
+      } else if (e.data.type === 'toast') {
+        toast(String(e.data.text || ''));
+      }
+    });
+  }
+  render();
+  send('ready');
+  // Used only by the design preview.
+  window.__setState = setState;
+  window.__openReport = openReport;
+  window.__loadHealth = loadHealth;
+  window.__buildReport = buildReportHtml;
+  window.__loadRooms = loadRooms;
+  window.__loadLive = loadLive;
+  window.__openDrawer = function (n) { openDrawer(n); };
+})();
+</script>
+</body>
+</html>
