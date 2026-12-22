@@ -27,12 +27,14 @@ the right.
 **3. Click an Owl** to open its details panel: status, type, serial number (with Copy), software
 version, location and IP address (with Copy), plus:
 
-- **Update this Owl** (only when an update is waiting): opens that Owl's own page in the Nest and
-  rings the Nest's own Update button in orange. You press it to start the update. The app never
-  starts an update by itself. The Owl restarts while it updates, so don't do it during a meeting.
-  An offline Owl can't update until it's back online, so the button is greyed out for it.
-- **Open this Owl in the Nest:** for restarts, settings and anything else. Double-clicking an
-  Owl in the table does the same.
+- **Update this Owl** (only when an update is waiting): runs the update now (see "Update prompt"
+  under Room PCs). An offline Owl can't update until it's back online, so it's greyed out then.
+- **Update tonight:** updates the Owl overnight, once its room is free (see "Overnight updates").
+- **Connect to <PC> with TeamViewer:** opens TeamViewer on your PC, connecting to the Owl's room
+  PC. The ID comes from the room check. TeamViewer asks for the password itself; Owl Manager
+  never sees it. The button says so if a meeting is on.
+- **Open in Nest:** for restarts, settings and anything else. Double-clicking an Owl in the
+  table does the same.
 - **Copy details:** copies everything about the Owl, for a ticket or an email.
 
 **4. Buttons**
@@ -44,8 +46,8 @@ version, location and IP address (with Copy), plus:
 | Open in Nest | Shows the Nest itself inside the app. Press **Back to Owl Manager** in the purple bar when you're done. |
 | Sign out | Signs you out of the Nest, clears the app's saved session and goes back to the sign-in page. |
 
-The Owl Manager screen only reads. It never changes Nest settings or starts updates. You make
-any changes yourself, in the Nest.
+Owl Manager never changes Nest settings. The only thing it does in the Nest is press an Owl's
+Update button, and only when you choose **Update now** or **Update tonight**.
 
 **5. Weekly report.** One page, top to bottom:
 
@@ -104,7 +106,7 @@ PC sees the Owls in the Nest, but not the room checks.
 ## Versions
 
 Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
-(now **1.4.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+(now **1.4.1**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
 Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
 check update that's the same version or newer than theirs.
 
@@ -112,7 +114,7 @@ check update that's the same version or newer than theirs.
 
 Installed copies of Owl Manager check
 [the GitHub releases](https://github.com/TomBoldNYMR/nymr-owl-manager/releases) when they open
-and every 6 hours. When there's a newer version they ask **"Owl Manager 1.4.1 is available"**.
+and every 6 hours. When there's a newer version they ask **"Owl Manager 1.4.2 is available"**.
 **Update now** closes Owl Manager, installs the new version and opens it again, in about a
 minute, with no administrator needed. Clicking the version on the purple bar checks straight away.
 
@@ -136,7 +138,7 @@ minute, with no administrator needed. Clicking the version on the purple bar che
 2. Only before the first release: `out\build\x64-Release\Release\OwlManager.exe --export-update-key src\release_key.h`
 3. `powershell -ExecutionPolicy Bypass -File tools\release.ps1`: builds and signs, making
    `dist\OwlSetup.exe` and `dist\OwlSetup.exe.sig`.
-4. On GitHub, **Releases > Draft a new release**, tag `v1.4.1` (the new version), write what's
+4. On GitHub, **Releases > Draft a new release**, tag `v1.4.2` (the new version), write what's
    new (Owl Manager shows it), attach both files from `dist`, and **Publish**.
 
 ## Changing the icon
@@ -211,6 +213,18 @@ held back in the same way. Room PCs report a call starting or ending straight aw
 check 1.2.0.0 and later). If an Owl has no room set, or its room PC hasn't reported today,
 Owl Manager can't tell and the prompt says to check the room is free first.
 
+**Overnight updates.** **Update tonight** (in the side panel, or on the update prompt) starts an
+Owl's update between 22:00 and 05:00. Nobody is there to check the room, so it only starts while
+the room's PC is reporting and says the Owl hasn't been used for 30 minutes. If it can't tell,
+it waits. Owls update one at a time. The Owl shows **Tonight** in the list until then, and you
+can cancel it. If it didn't happen by 05:00, a red line says why (offline, room in use, room PC
+not reporting, Owl Manager closed) with **Try again tonight**. For it to work:
+
+- Leave this PC on and plugged in, with the lid open, Owl Manager open and signed in to the
+  Nest. Locking the screen is fine. Owl Manager stops Windows going to sleep while an update is
+  due, and asks before it closes.
+- The room PC must stay on too, with the room check installed. Logged out is fine.
+- The hours are `NIGHT_START` and `NIGHT_END` in `src/ui.html`.
 **Sign-outs.** The room check keeps running when nobody is signed in to the room PC. It
 notices a sign-out within about 10 seconds and tells Owl Manager straight away. Owl Manager
 then shows it under **Room PCs** on the Devices page ("OWLONE (Park Street) was signed out at
