@@ -16,7 +16,8 @@ the right.
 - A table of every Owl: name, online/offline, type, serial number, software version, location
   and IP address. **Offline Owls have a red status** and **Owls with an update waiting have an
   orange "!"** next to their version. Problems are listed first.
-- Summary badges, for example `3 online  2 offline  1 update waiting  Needs attention`.
+- Summary badges, for example `3 online  2 offline  1 update waiting  Needs attention`. Click
+  the online, offline or update badge to see just those Owls; click it again for all of them.
 - **Search** (Ctrl+F) filters the table. Typing `update` shows the Owls with an update waiting.
 - **Sorting:** click a column heading to sort by it, again to reverse, and a third time to put
   problems first again.
@@ -49,36 +50,30 @@ version, location and IP address (with Copy), plus:
 Owl Manager never changes Nest settings. The only thing it does in the Nest is press an Owl's
 Update button, and only when you choose **Update now** or **Update tonight**.
 
-**5. Weekly report.** One page, top to bottom:
+**5. Weekly report.** It fills itself in from the Nest and the room PCs, whether or not it's open:
 
-- **Owl status:** a verdict (All OK or Needs attention), counts of Owls, online, offline and
-  updates waiting, and what to do about each problem Owl.
-- **Weekly health check** (this replaces the old health-check sheet): a card for each room
-  (Reading Room, Park Street, Learning Centre, MIC). Each has the eight checks, a Pass / Fixed /
-  Fault result, the room's Owls and a "Faults found / fixed" note.
-  - Your answers save as you go, to `Documents\Owl Reports\Health checks.json`, so you can fill
-    the check in over the week. Use **‹ ›** to look back at earlier weeks.
-  - Pick each room's Owls once. From then on, **Owls online in Nest, firmware current** ticks
-    itself from the Nest, or says which Owl is offline or has an update waiting.
-  - Once a room PC has the room check installed (see "Room PCs" below), the card also shows the
-    week day by day: **Used** (with times; hover for each session), **Not used**, **No report**
-    (the PC was off) or **Off** at weekends. Four checks then tick themselves **from the room
-    PC**, or say what's wrong: kit in place, PC signed in / no pending restart / power-off locked,
-    Windows and Teams up to date, and TeamViewer. Pairing, the test call and the guidance card
-    are still yours to tick.
-- **Friday update to Chris:** a draft that fills itself in from the Owl status, the health
-  check and the room PCs (room use this week, and which PCs are locked on). Edit it as you
-  like; **Reset to draft** puts it back.
-
-Buttons on the report page:
+- **What needs attention:** one line for each problem, with **Show** to go to it. If Owls have
+  updates waiting and their rooms can be checked overnight, one button updates them all tonight.
+- **Rooms:** a line for each room with its result and the days its Owl was used. A room passes
+  when every check is fine, shows a fault while something is wrong, and counts as fixed if a
+  problem earlier in the week has gone. Click a room for the checks, three optional things only a
+  person can see (pairing, test call, guidance card) and a note.
+- **Rooms without a room PC** can be marked Pass, Fixed or Fault by hand until theirs is set up.
+- **Automatic Report Text** writes itself from all of this. **Copy** copies it. You can edit it;
+  **Undo my changes** goes back to the automatic text.
+- **Saves itself:** every Friday from 16:00 (or over the weekend), while Owl Manager is open and
+  signed in, as `Documents\Owl Reports\Owl report, week of <Monday>.html`.
+- **Earlier weeks:** **‹ ›** shows them as they were recorded at the time (from version 1.5.0).
+- **Owls find their own room:** when a room's PC has the same name as an Owl (OWLTWO and
+  OWLTWOBAR go with the PC OWLTWO), the Owl is put in that room. Change it in the Owl's side panel.
 
 | Button | What it does |
 |---|---|
-| Copy Friday update | Copies the Friday update, ready to paste into your email. |
 | Print (Ctrl+P) | Prints the report, or saves it as a PDF from the print dialog. |
-| Save report | Saves the report as a styled page, `Documents\Owl Reports\Owl report <date>.html`, and opens it in your browser, ready to read, print or attach. |
+| Save report | Saves it now as `Documents\Owl Reports\Owl report <date>.html` and opens it in your browser. |
 | Set up room PCs | Makes `Documents\Owl Reports\Room PC setup\Owl Setup.exe`, with this PC's name, the room key and your rooms inside it (see below). |
 
+The record is kept in `Documents\Owl Reports\Health checks.json`.
 ## Installing with Owl Setup
 
 **Owl Setup.exe** is one installer for both kinds of PC. It's built next to `OwlManager.exe`
@@ -106,7 +101,7 @@ PC sees the Owls in the Nest, but not the room checks.
 ## Versions
 
 Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
-(now **1.4.1**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+(now **1.5.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
 Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
 check update that's the same version or newer than theirs.
 
@@ -114,9 +109,9 @@ check update that's the same version or newer than theirs.
 
 Installed copies of Owl Manager check
 [the GitHub releases](https://github.com/TomBoldNYMR/nymr-owl-manager/releases) when they open
-and every 6 hours. When there's a newer version they ask **"Owl Manager 1.4.2 is available"**.
-**Update now** closes Owl Manager, installs the new version and opens it again, in about a
-minute, with no administrator needed. Clicking the version on the purple bar checks straight away.
+and every 6 hours. When there's a newer version they ask **"Owl Manager 1.6.0 is available"**.
+**Update now** shows a progress screen saying what's being installed, then closes Owl Manager
+for a moment and opens the new version. It takes about a minute and needs no administrator. Clicking the version on the purple bar checks straight away.
 
 - **How it installs without an administrator:** Owl Setup (Manage Owls) sets up a Windows task,
   *NYMR Owl Manager Updater*, that runs as the system account. Anyone signed in may start it,
@@ -138,7 +133,7 @@ minute, with no administrator needed. Clicking the version on the purple bar che
 2. Only before the first release: `out\build\x64-Release\Release\OwlManager.exe --export-update-key src\release_key.h`
 3. `powershell -ExecutionPolicy Bypass -File tools\release.ps1`: builds and signs, making
    `dist\OwlSetup.exe` and `dist\OwlSetup.exe.sig`.
-4. On GitHub, **Releases > Draft a new release**, tag `v1.4.2` (the new version), write what's
+4. On GitHub, **Releases > Draft a new release**, tag `v1.6.0` (the new version), write what's
    new (Owl Manager shows it), attach both files from `dist`, and **Publish**.
 
 ## Changing the icon
@@ -181,8 +176,8 @@ only to the system account and administrators, so staff can't read the key or ch
 To remove it: Settings > Apps > **NYMR Owl Room Check** > Uninstall on the room PC.
 
 **Checking a room PC now.** Click an Owl to open its side panel. Under **Room PC checks** are
-the latest results from the PC in that Owl's room (pick the room under "Owls in this room" in
-the weekly report first). Press **Check now** next to a check, or **Check all now**. The room
+the latest results from the PC in that Owl's room (chosen at
+the top of that section). Press **Check now** next to a check, or **Check all now**. The room
 PC checks in with Owl Manager every 30 seconds, picks up the request, runs the check and sends
 the result back. If it doesn't answer within 90 seconds, the panel says so: the PC is probably
 off.
