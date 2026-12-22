@@ -14,9 +14,10 @@
 //    It is the app's own page in a second WebView2: it only shows what the app sends it
 //    and sends back button presses; it never loads a website. Its purple bar is also
 //    the window's title bar (drag, double-click, minimise/maximise/close).
-//  * Weekly report (a page in ui.html): Owl status, the weekly room health check (saved
-//    as you fill it in, to Documents\Owl Reports\Health checks.json) and a draft Friday
-//    update for Chris. "Save report" writes a styled .html report to Documents\Owl Reports
+//  * Weekly report (a page in ui.html): what needs attention, each room's health check
+//    (filled in by the room PCs and the Nest, and kept in Documents\Owl Reports\Health
+//    checks.json) and the report text, which writes itself. It saves itself every Friday.
+//    "Save report" writes a styled .html report to Documents\Owl Reports
 //    and opens it in your browser.
 //  * Room PCs: OwlRoomCheck.exe (src/agent) runs on each meeting-room PC, checks it and
 //    its Owl every 15 minutes and sends the day's results here (TCP port 48620, with a
@@ -141,8 +142,9 @@ bool g_keepSignedIn = true;  // Keep me signed in (see KeepSignInCookies)
 // Owl Manager's own updates, from GitHub (see "Owl Manager updates" further down).
 std::wstring g_appLatest;   // a newer version on GitHub, e.g. "1.4.0" ("" when this is the newest)
 std::wstring g_appNotes;    // what's new in it
-std::wstring g_appPhase;    // "", starting, downloading, ready, installing, current, failed
+std::wstring g_appPhase;    // "", starting, downloading, ready, applying, installing, current, failed
 std::wstring g_appMessage;  // what the update is doing, for the screen
+int g_appPercent = -1;       // how far the update is, or -1 if the updater doesn't say
 bool g_appAsked = false;        // the "update available" box has been shown for g_appLatest
 bool g_canSelfUpdate = false;   // installed by Owl Setup, which set up the updater
 bool g_appChecking = false;
@@ -357,6 +359,12 @@ const Device* FindDevice(const std::wstring& name) {
 
 // The app's screen always shows its purple bar at the top. In the Owl Manager view it
 // fills the window; in the sign-in and Nest views only the bar shows, with the Nest below.
+// Owl Manager is being updated: its progress screen covers the window.
+bool AppUpdating() {
+  return g_appPhase == L"starting" || g_appPhase == L"downloading" || g_appPhase == L"ready" || g_appPhase == L"applying" ||
+         g_appPhase == L"installing";
+}
+
 void Layout() {
   if (!g_main) return;
   RECT rc;
@@ -367,7 +375,7 @@ void Layout() {
   if (g_uiController) {
     RECT ui = rc;
     ui.top = top;
-    if (g_view != View::Manager) ui.bottom = barBottom;
+    if (g_view != View::Manager && !AppUpdating()) ui.bottom = barBottom;
     g_uiController->put_Bounds(ui);
   }
   if (g_controller) {
@@ -385,7 +393,7 @@ void ApplyView(View v) {
     g_nestTitle.clear();
   }
   if (v != View::SignIn) g_notice.clear();
-  if (g_controller) g_controller->put_IsVisible(v == View::Manager ? FALSE : TRUE);
+  if (g_controller) g_controller->put_IsVisible(v == View::Manager || AppUpdating() ? FALSE : TRUE);
   if (v == View::Manager) {
     SetTimer(g_main, kAutoRefreshTimer, kAutoRefreshMs, nullptr);
   } else {
@@ -433,7 +441,7 @@ void PushState() {
   json += L",\"keepSignedIn\":";
   json += g_keepSignedIn ? L"true" : L"false";
   json += L",\"appUpdate\":{\"latest\":" + JsonString(g_appLatest) + L",\"notes\":" + JsonString(g_appNotes) +
-          L",\"phase\":" + JsonString(g_appPhase) + L",\"message\":" + JsonString(g_appMessage) +
+          L",\"phase\":" + JsonString(g_appPhase) + L",\"message\":" + JsonString(g_appMessage) + L",\"percent\":" + std::to_wstring(g_appPercent) +
           L",\"canInstall\":" + (g_canSelfUpdate ? L"true" : L"false") + L",\"asked\":" + (g_appAsked ? L"true" : L"false") +
           L",\"checking\":" + (g_appChecking ? L"true" : L"false") + L"}";
   json += L",\"maximized\":";
@@ -905,6 +913,20 @@ void SaveReport(const std::wstring& html) {
     SetStatus(L"Weekly report saved to Documents\\Owl Reports and opened in your browser.");
   } else {
     SetStatus(L"Could not save the weekly report to Documents\\Owl Reports.");
+  }
+}
+
+// The report that saves itself at the end of the week: one file a week, nothing opened.
+// arg is "<Monday, yyyy-mm-dd>\n<html>". The screen is told whether it worked.
+void AutoSaveReport(const std::wstring& arg) {
+  if (arg.size() < 12 || arg[10] != L'\n') return;
+  const std::wstring week = arg.substr(0, 10);
+  if (week.find_first_not_of(L"0123456789-") != std::wstring::npos) return;
+  const std::wstring folder = ReportsFolder();
+  const bool ok = !folder.empty() && SaveUtf8(folder + L"\\Owl report, week of " + week + L".html", arg.substr(11));
+  if (!ok) SetStatus(L"Could not save this week's report to Documents\\Owl Reports.");
+  if (g_ui && g_uiReady) {
+    g_ui->PostWebMessageAsJson((L"{\"type\":\"autosaved\",\"week\":" + JsonString(week) + L",\"ok\":" + (ok ? L"true" : L"false") + L"}").c_str());
   }
 }
 
@@ -1689,6 +1711,8 @@ const UINT kAppUpdateFirstCheckMs = 15 * 1000;
 const UINT kAppUpdateCheckMs = 6 * 60 * 60 * 1000;
 const UINT_PTR kAppUpdateStatusTimer = 5;
 const UINT kAppUpdateStatusMs = 2000;
+const UINT kAppUpdateBusyMs = 150;               // while an update runs, to keep its progress bar smooth
+const ULONGLONG kAppUpdateSilentMs = 4 * 60 * 1000;  // no word from the updater for this long: give up
 const UINT_PTR kAppUpdateCloseTimer = 6;
 const UINT WM_APP_APPUPDATE = WM_APP + 3;  // the check of GitHub finished
 
@@ -1700,6 +1724,7 @@ struct AppUpdateCheck {
 FILETIME g_appStarted = {};     // when this copy opened
 FILETIME g_updateAsked = {};    // when this copy started the updater
 FILETIME g_statusSeen = {};
+ULONGLONG g_updateNews = 0;     // when the updater last said something
 
 std::wstring ExeDir() {
   wchar_t path[MAX_PATH * 2];
@@ -1791,11 +1816,23 @@ void OnAppUpdateChecked(AppUpdateCheck* r) {
   PushState();
 }
 
-void StartAppUpdate() {
-  if (g_appLatest.empty() || g_appPhase == L"starting" || g_appPhase == L"downloading" || g_appPhase == L"ready" ||
-      g_appPhase == L"installing") {
-    return;
+// Moves the update on, and shows or hides its progress screen.
+void SetAppPhase(const std::wstring& phase, const std::wstring& message, int percent = -1) {
+  const bool was = AppUpdating();
+  g_appPhase = phase;
+  g_appMessage = message;
+  g_appPercent = percent;
+  g_updateNews = GetTickCount64();
+  if (was != AppUpdating()) {
+    SetTimer(g_main, kAppUpdateStatusTimer, was ? kAppUpdateStatusMs : kAppUpdateBusyMs, nullptr);
+    if (g_controller) g_controller->put_IsVisible(g_view == View::Manager || AppUpdating() ? FALSE : TRUE);
+    Layout();
   }
+  PushState();
+}
+
+void StartAppUpdate() {
+  if (g_appLatest.empty() || AppUpdating()) return;
   if (!g_canSelfUpdate) {  // not installed by Owl Setup: download it from GitHub instead
     ShellExecuteW(nullptr, L"open", owl::ReleasesPage().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     return;
@@ -1807,19 +1844,20 @@ void StartAppUpdate() {
   VariantInit(&empty);
   if (SUCCEEDED(hr)) hr = task->Run(empty, &running);
   if (FAILED(hr)) {
-    g_appPhase = L"failed";
-    g_appMessage = L"Couldn't start the updater (" + HresultText(hr) +
-                   L"). Ask an administrator to run Owl Setup on this PC once more.";
+    SetAppPhase(L"failed", L"Couldn't start the updater (" + HresultText(hr) +
+                               L"). Ask an administrator to run Owl Setup on this PC once more.");
   } else {
     GetSystemTimeAsFileTime(&g_updateAsked);
-    g_appPhase = L"starting";
-    g_appMessage = L"Starting the update to " + g_appLatest + L"\u2026";
+    SetAppPhase(L"starting", L"Getting ready", 1);
   }
-  PushState();
 }
 
-// Follows the updater through update\status.txt (lines: state=, version=, message=).
+// Follows the updater through update\status.txt (lines: state=, version=, message=, percent=).
 void PollUpdateStatus() {
+  if (AppUpdating() && g_appPhase != L"installing" && GetTickCount64() - g_updateNews > kAppUpdateSilentMs) {
+    SetAppPhase(L"failed", L"The updater stopped answering, so the update may not have finished. Try again, or run Owl Setup as an administrator.");
+    return;
+  }
   const std::wstring path = ExeDir() + L"\\update\\status.txt";
   WIN32_FILE_ATTRIBUTE_DATA a;
   if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return;
@@ -1827,7 +1865,12 @@ void PollUpdateStatus() {
   g_statusSeen = a.ftLastWriteTime;
   if (CompareFileTime(&a.ftLastWriteTime, &g_appStarted) <= 0) return;  // from before this copy opened
   const std::wstring text = owl::Widen(ReadBytes(path));
+  if (text.empty()) {  // being replaced at this moment: look again next time
+    g_statusSeen = {};
+    return;
+  }
   std::wstring state, version, message;
+  int percent = -1;
   size_t start = 0;
   while (start < text.size()) {
     size_t end = text.find(L'\n', start);
@@ -1837,34 +1880,28 @@ void PollUpdateStatus() {
     if (StartsWith(line, L"state=")) state = line.substr(6);
     else if (StartsWith(line, L"version=")) version = line.substr(8);
     else if (StartsWith(line, L"message=")) message = line.substr(8);
+    else if (StartsWith(line, L"percent=")) percent = _wtoi(line.c_str() + 8);
     start = end + 1;
   }
   if (state == L"installing") {  // every copy of Owl Manager on this PC closes, so its files can be replaced
-    g_appPhase = L"installing";
-    g_appMessage = L"Installing Owl Manager " + version + L". It will close and reopen by itself in a moment.";
-    PushState();
-    SetTimer(g_main, kAppUpdateCloseTimer, 2500, nullptr);
+    SetAppPhase(L"installing", message.empty() ? L"Installing Owl Manager " + version : message, percent);
+    SetTimer(g_main, kAppUpdateCloseTimer, 2200, nullptr);  // time for the bar to finish
     return;
   }
   // The rest only matters to the copy that started this update.
   if (g_updateAsked.dwHighDateTime == 0 && g_updateAsked.dwLowDateTime == 0) return;
   if (CompareFileTime(&a.ftLastWriteTime, &g_updateAsked) < 0) return;
   if (state == L"checking" || state == L"downloading") {
-    g_appPhase = L"downloading";
-    g_appMessage = L"Downloading Owl Manager " + (version.empty() ? g_appLatest : version) + L" from GitHub\u2026";
+    SetAppPhase(L"downloading", message.empty() ? L"Downloading Owl Manager " + (version.empty() ? g_appLatest : version) : message, percent);
   } else if (state == L"ready") {
-    g_appPhase = L"ready";
-    g_appMessage = L"Downloaded, and its signature checks out. Installing\u2026";
+    SetAppPhase(L"ready", message.empty() ? L"Checking it's a genuine NYMR release" : message, percent);
+  } else if (state == L"applying") {
+    SetAppPhase(L"applying", message, percent);
   } else if (state == L"current") {
-    g_appPhase = L"current";
-    g_appMessage = message.empty() ? L"This PC already has the newest Owl Manager." : message;
+    SetAppPhase(L"current", message.empty() ? L"This PC already has the newest Owl Manager." : message);
   } else if (state == L"failed") {
-    g_appPhase = L"failed";
-    g_appMessage = message.empty() ? L"The update didn't work." : message;
-  } else {
-    return;
+    SetAppPhase(L"failed", message.empty() ? L"The update didn't work." : message);
   }
-  PushState();
 }
 
 // ---- Publishing a release (run on the publisher's PC; see tools\release.ps1)
@@ -2014,6 +2051,8 @@ void HandleUiCommand(const std::wstring& cmd) {
     SaveHealth(cmd.substr(7));
   } else if (StartsWith(cmd, L"savereport:") && cmd.size() < 8 * 1024 * 1024) {
     SaveReport(cmd.substr(11));
+  } else if (StartsWith(cmd, L"autosave:") && cmd.size() < 8 * 1024 * 1024) {
+    AutoSaveReport(cmd.substr(9));
   } else if (StartsWith(cmd, L"setup:") && cmd.size() < 4096) {
     MakeRoomSetup(cmd.substr(6));
   } else if (cmd == L"flash") {  // a room PC was signed out: flash the taskbar button if the app isn't in front

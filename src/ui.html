@@ -11,7 +11,8 @@
     --bg: #f5f5f6;
     --card: #ffffff;
     --text: #1b1b1f;
-    --muted: #6b6b73;
+    --muted: #62626b;
+    --edge: #cfcfd8;         /* outlines of buttons and boxes */
     --line: #e7e7ea;
     --row: #f4f4f6;
     --row-hover: #ebebf7;
@@ -21,7 +22,8 @@
     --red: #c62f2b;
     --amber: #f2994a;
     --amber-bg: #fff2e2;
-    --amber-text: #a8570f;
+    --amber-text: #9a4d0a;
+    --amber-btn: #b85a0b;    /* dark enough for white text */
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -38,6 +40,12 @@
   button, input { font: inherit; }
   button { cursor: pointer; }
   [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+  .topbar :focus-visible { outline-color: #fff; }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-thumb { background: #c9c9d2; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: #a6a6b2; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
   /* ---------- Title bar: the purple bar is the window's title bar ---------- */
   .topbar {
@@ -109,7 +117,7 @@
   .actions { display: flex; align-items: center; gap: 10px; padding-top: 6px; flex: none; }
   .search {
     display: flex; align-items: center; gap: 6px;
-    border: 1px solid #1b1b1f; border-radius: 999px; background: #fff;
+    border: 1px solid var(--edge); border-radius: 999px; background: #fff;
     padding: 0 12px; height: 36px; width: 200px;
   }
   .search input { border: none; outline: none; flex: 1; min-width: 0; font-size: 14.5px; background: transparent; }
@@ -117,17 +125,17 @@
   .search:focus-within { box-shadow: 0 0 0 3px rgba(91,92,246,.25); border-color: var(--purple); }
   .btn {
     border-radius: 999px; padding: 8px 18px; font-size: 14.5px; font-weight: 600;
-    border: 1px solid #1b1b1f; background: #fff; color: var(--text);
-    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    border: 1px solid var(--edge); background: #fff; color: var(--text);
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transition: background .12s, border-color .12s;
   }
-  .btn:hover { background: #f0f0f3; }
+  .btn:hover:not(:disabled) { background: #f0f0f5; border-color: #b3b3bf; }
   .btn svg { width: 16px; height: 16px; }
   .btn.primary { background: var(--purple); border-color: var(--purple); color: #fff; }
-  .btn.primary:hover { background: var(--purple-dark); border-color: var(--purple-dark); }
-  .btn.amber { background: var(--amber); border-color: var(--amber); color: #fff; }
-  .btn.amber:hover { background: #e3842f; border-color: #e3842f; }
+  .btn.primary:hover:not(:disabled) { background: var(--purple-dark); border-color: var(--purple-dark); }
+  .btn.amber { background: var(--amber-btn); border-color: var(--amber-btn); color: #fff; }
+  .btn.amber:hover:not(:disabled) { background: #9a4a07; border-color: #9a4a07; }
   .btn.link { border-color: transparent; background: transparent; color: var(--purple); }
-  .btn.link:hover { background: #ececfd; }
+  .btn.link:hover:not(:disabled) { background: #ececfd; }
   .btn:disabled { opacity: .45; cursor: default; }
 
   .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
@@ -136,6 +144,10 @@
     padding: 5px 12px; border-radius: 999px;
     background: #fff; border: 1px solid var(--line); font-size: 13.5px;
   }
+  button.chip { color: var(--text); }
+  button.chip:hover:not(:disabled) { border-color: #b3b3bf; background: #fafafc; }
+  button.chip:disabled { cursor: default; color: var(--muted); }
+  button.chip.on { background: #ececfd; border-color: var(--purple); color: var(--purple-dark); font-weight: 600; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .chip.attention { background: var(--amber-bg); border-color: #f7d3ac; color: var(--amber-text); font-weight: 600; }
   .chip.ok { background: var(--green-bg); border-color: #b9e8c5; color: var(--green); font-weight: 600; }
@@ -144,8 +156,9 @@
     margin-top: 14px; background: #fff; border: 1px solid #d9d9fb; border-left: 4px solid var(--purple);
     border-radius: 10px; padding: 10px 12px 10px 14px; display: flex; gap: 12px; align-items: flex-start;
   }
-  .changes .title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
-  .changes ul { margin: 0; padding-left: 18px; font-size: 14px; color: #33333a; }
+  .changes .title { font-weight: 600; font-size: 14px; }
+  .changes > div { display: flex; gap: 4px 18px; flex-wrap: wrap; flex: 1; min-width: 0; }
+  .changes ul { margin: 0; padding: 0; list-style: none; font-size: 14px; color: #33333a; flex: 1; min-width: 260px; }
   .changes li.bad { color: var(--red); }
   .changes .x { margin-left: auto; }
   .updbox { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -160,14 +173,15 @@
   .steps .s { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .steps .s i { width: 9px; height: 9px; border-radius: 50%; background: #d4d4dc; display: inline-block; }
   .steps .s.now { color: var(--purple-dark); font-weight: 600; }
-  .steps .s.now i { background: var(--purple); animation: pulse 1s ease-in-out infinite alternate; }
+  .steps .s.now i { background: var(--purple); animation: breathe 1s ease-in-out infinite alternate; }
   .steps .s.ok { color: var(--green); }
   .steps .s.ok i { background: var(--green); }
   .steps .bar { width: 16px; height: 2px; background: #d4d4dc; }
-  @keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
+  @keyframes breathe { from { opacity: .35; } to { opacity: 1; } }
   .upd .btn { flex: none; }
   .drawer .steps { flex-wrap: wrap; margin: 4px 0 6px; }
   .pill.updating { background: #ececfd; color: var(--purple-dark); font-size: 12px; padding: 2px 9px; margin-left: 6px; }
+  td .pill.updating { display: table; margin: 2px 0 0; }  /* under the version, so neither is cut off */
   .changes.pcalerts { border-left-color: var(--amber); border-color: #f6dcc0; }
   .changes li.ok { color: var(--green); }
   .pctag { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--amber-text); background: var(--amber-bg);
@@ -181,14 +195,19 @@
   table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   th {
     position: sticky; top: 0; background: var(--card); z-index: 1;
-    text-align: left; font-weight: 600; font-size: 15.5px; color: #26262b;
-    padding: 20px 14px 16px; white-space: nowrap; cursor: pointer;
+    text-align: left; font-weight: 600; font-size: 14px; color: var(--muted);
+    padding: 16px 14px 12px; white-space: nowrap; cursor: pointer;
   }
-  th .arrow { display: inline-block; margin-left: 6px; color: #9a9aa3; font-size: 13px; width: 10px; }
-  th.sorted .arrow { color: var(--text); }
-  th:hover .arrow { color: var(--text); }
+  th .arrow { display: inline-block; margin-left: 6px; color: #85858f; font-size: 13px; width: 10px; opacity: 0; transition: opacity .12s; }
+  th.sorted .arrow { color: var(--purple); }
+  th.sorted .arrow, th:hover .arrow, th:focus-visible .arrow { opacity: 1; }
   td { height: 57px; padding: 0 14px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   tbody tr:nth-child(odd) td { background: var(--row); }
+  tbody td:first-child { border-radius: 10px 0 0 10px; }
+  tbody td:nth-last-child(1), .noip tbody td:nth-last-child(2) { border-radius: 0 10px 10px 0; }
+  td .place { overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  td .place + small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.25; }
+  tbody tr.device:focus-visible td { box-shadow: inset 0 2px var(--purple), inset 0 -2px var(--purple); }
   tbody tr.device { cursor: pointer; outline: none; }
   tbody tr.device:hover td, tbody tr.device:focus td { background: var(--row-hover); }
   tbody tr.device.selected td { background: #e3e3fb; }
@@ -221,7 +240,7 @@
     display: flex; gap: 16px;
   }
   footer #status { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  footer .keys { white-space: nowrap; color: #9a9aa3; }
+  footer .keys { white-space: nowrap; }
 
   /* ---------- Owl details panel ---------- */
   .scrim { position: fixed; inset: var(--bar) 0 0 0; background: rgba(20,20,30,.18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 5; }
@@ -233,8 +252,8 @@
     display: flex; flex-direction: column; user-select: text;
   }
   .drawer.open { transform: none; }
-  .drawer-head { padding: 22px 22px 16px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); }
-  .drawer-head .thumb { width: 60px; height: 60px; }
+  .drawer-head { padding: 16px 22px 14px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); }
+  .drawer-head .thumb { width: 52px; height: 52px; }
   .drawer-head .thumb svg { width: 38px; height: 38px; }
   .drawer-head h2 { margin: 0 0 6px; font-size: 21px; font-weight: 700; word-break: break-word; }
   .drawer-head .type { color: var(--muted); font-size: 14px; margin-left: 8px; }
@@ -249,8 +268,8 @@
   dd { display: flex; align-items: center; gap: 6px; word-break: break-word; }
   .copy { border: none; background: none; color: var(--purple); font-size: 13px; padding: 2px 6px; border-radius: 6px; margin-left: auto; flex: none; }
   .copy:hover { background: #ececfd; }
-  .drawer-actions { padding: 16px 22px 20px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .drawer-actions .btn { justify-content: center; }
+  .drawer-actions { padding: 12px 22px 14px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .drawer-actions .btn { justify-content: center; padding: 7px 12px; font-size: 14px; }
   .drawer-actions .wide, .drawer-actions .small { grid-column: 1 / -1; }
   .small { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
   .dsec { display: flex; align-items: center; gap: 8px; margin: 22px 0 2px; font-size: 15.5px; font-weight: 700; }
@@ -272,71 +291,148 @@
   /* ---------- Weekly report page ---------- */
   .page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .report .sub .icon-btn { font-size: 20px; line-height: 16px; width: 26px; height: 26px; }
+  .report .sub .icon-btn:disabled { opacity: .3; cursor: default; background: none; }
   #weekLabel { font-weight: 600; }
-  .r-scroll { flex: 1; min-height: 0; overflow: auto; margin-top: 16px; padding-bottom: 20px; user-select: text; }
+  .r-scroll { flex: 1; min-height: 0; overflow: auto; margin: 16px -14px 0 0; padding: 0 2px 20px 0; scrollbar-gutter: stable; user-select: text; }
   .r-card { background: #fff; border-radius: 14px; padding: 18px 22px 20px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
-  .r-title { font-size: 18px; font-weight: 600; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .r-title { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .r-note { font-size: 13px; font-weight: 400; color: var(--muted); }
-  .r-help { font-size: 13.5px; color: var(--muted); margin: -4px 0 14px; }
+  .r-title .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .small-btn { padding: 2px 10px; font-size: 13px; margin-left: auto; }
-  .verdict { border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 15.5px; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; }
-  .verdict.ok { background: var(--green-bg); color: var(--green); }
-  .verdict.bad { background: var(--amber-bg); color: var(--amber-text); }
-  .verdict.wait { background: #ececfd; color: var(--purple-dark); }
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
-  .tile .n { font-size: 30px; font-weight: 600; line-height: 1.1; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
-  .tile .l { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-  .problems { margin: 14px 0 0; padding-left: 20px; font-size: 14.5px; }
-  .problems:empty { display: none; }
-  .problems li { margin: 4px 0; }
-  .problems .why { color: var(--muted); font-size: 13.5px; }
+  .r-warn { background: var(--red-bg); color: var(--red); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; margin: 0 0 10px; }
 
-  .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
-  .room { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; }
-  .room.done { border-color: #b9e8c5; }
-  .room.fault { border-color: #f5b5b3; }
-  .room-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-  .room-head h3 { margin: 0; font-size: 16px; font-weight: 700; flex: 1; min-width: 150px; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .seg button { border: none; background: #fff; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
-  .seg button + button { border-left: 1px solid var(--line); }
-  .seg button:hover { background: #f3f3f6; }
-  .seg button.on.pass { background: var(--green-bg); color: var(--green); }
-  .seg button.on.fixed { background: #fff6cf; color: #8a6d00; }
-  .seg button.on.fault { background: var(--red-bg); color: var(--red); }
-  .checks { list-style: none; margin: 0; padding: 0; }
-  .checks li { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; font-size: 14px; }
-  .checks input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--purple); flex: none; }
-  .checks .auto { font-size: 11.5px; font-weight: 600; color: var(--purple); background: #ececfd; border-radius: 999px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
-  .checks .auto.bad { color: var(--red); background: var(--red-bg); white-space: normal; }
-  .checks .auto.pc { color: #0f7a8a; background: #dff4f7; }
-  .checks .auto.pc.bad { color: var(--red); background: var(--red-bg); }
-  .r-title .setup { margin-left: auto; }
-  .r-warn { background: var(--red-bg); color: var(--red); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; margin: -4px 0 12px; }
-  .key { display: inline-block; border-radius: 6px; padding: 0 6px; font-size: 12px; font-weight: 600; }
-  .key.used, .day.used { background: var(--green-bg); color: var(--green); }
-  .key.idle, .day.idle { background: #fff6cf; color: #8a6d00; }
-  .key.none, .day.none { background: var(--red-bg); color: var(--red); }
-  .pcline { font-size: 12.5px; color: var(--muted); margin: -2px 0 6px; display: flex; gap: 6px; flex-wrap: wrap; }
-  .pcline .warn { color: var(--red); font-weight: 600; }
-  .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 10px; }
-  .day { border-radius: 8px; padding: 4px 2px 5px; text-align: center; font-size: 11.5px; line-height: 1.3; background: #f3f3f6; color: var(--muted); font-weight: 600; min-width: 0; cursor: default; }
-  .day b { display: block; font-size: 11px; font-weight: 700; color: #55555c; }
-  .day small { display: block; font-size: 10.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .day.future { background: transparent; border: 1px dashed var(--line); color: transparent; }
-  .day.today { box-shadow: inset 0 0 0 2px var(--purple); }
-  .owlpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 8px; font-size: 13px; color: var(--muted); }
-  .owlchip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); }
-  .owlchip.on { background: #ececfd; border-color: #c9c9fb; color: var(--purple-dark); font-weight: 600; }
-  .owlchip.on.down { background: var(--red-bg); border-color: #f5b5b3; color: var(--red); }
-  .room textarea, #friday {
-    width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
-    font: inherit; font-size: 14px; resize: vertical; outline: none;
+  /* The verdict: one line, then only what needs doing. */
+  .hero { display: flex; align-items: center; gap: 16px; }
+  .hero .badge { width: 46px; height: 46px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+                 transition: background .3s, color .3s; background: #ececfd; color: var(--purple); }
+  .hero .badge svg { width: 24px; height: 24px; }
+  .hero.ok .badge { background: var(--green-bg); color: var(--green); }
+  .hero.bad .badge { background: var(--amber-bg); color: var(--amber-text); }
+  .hero h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.2px; }
+  .hero p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .hero .btn { margin-left: auto; flex: none; }
+  .todo { list-style: none; margin: 14px 0 0; padding: 0; }
+  .todo:empty { display: none; }
+  .todo li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .todo li:last-child { padding-bottom: 0; }
+  .todo .what { min-width: 0; flex: 1; }
+  .todo .what b { font-weight: 600; }
+  .todo .what span { color: var(--muted); margin-left: 8px; font-size: 13.5px; }
+
+  /* One line for each room; click it for the detail. */
+  .rr { border-top: 1px solid var(--line); }
+  .rr:first-child { border-top: 0; }
+  .rr-head { width: 100%; border: 0; background: none; color: inherit; text-align: left; display: flex; align-items: center; gap: 14px;
+             padding: 12px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 10px; transition: background .15s; }
+  .rr-head:hover { background: #f7f7fb; }
+  .rr .mark { width: 24px; height: 24px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+              font-size: 13px; font-weight: 800; background: #eeeef1; color: var(--muted); }
+  .rr .mark.ok { background: var(--green-bg); color: var(--green); }
+  .rr .mark.bad { background: var(--amber-bg); color: var(--amber-text); }
+  .rr .room { width: 170px; flex: none; }
+  .rr .room b { display: block; font-size: 15px; font-weight: 600; }
+  .rr .room small { color: var(--muted); font-size: 12.5px; }
+  .rr .line { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rr .line.bad { color: var(--amber-text); }
+  .days { display: flex; gap: 4px; flex: none; }
+  .days i { width: 24px; height: 24px; border-radius: 7px; font-style: normal; font-size: 11.5px; font-weight: 600; display: flex; align-items: center;
+            justify-content: center; background: #f1f1f4; color: #6f6f78; }
+  .days i.used { background: var(--purple); color: #fff; }
+  .days i.none { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+  .days i.future { background: none; color: #a3a3ac; }
+  .chev { width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform .24s ease; }
+  .rr.open .chev { transform: rotate(180deg); }
+  .rr-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .26s ease; }
+  .rr.open .rr-body { grid-template-rows: 1fr; }
+  .rr-in { overflow: hidden; min-height: 0; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .26s; }
+  .rr.open .rr-in { visibility: visible; opacity: 1; }
+  .rr-pad { padding: 4px 0 18px 38px; }
+  .auto-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 7px 22px; font-size: 14px; }
+  .auto-list li { display: flex; gap: 9px; }
+  .auto-list .t { font-weight: 800; flex: none; width: 14px; color: var(--green); }
+  .auto-list li.bad .t { color: var(--red); }
+  .auto-list small { display: block; font-size: 12.5px; color: var(--muted); }
+  .auto-list li.bad small { color: var(--red); }
+  .rr-sub { font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
+  .eye { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .eye button { border: 1px solid var(--edge); background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--text); transition: background .15s, border-color .15s, color .15s; }
+  .eye button:hover { background: #f5f5fa; }
+  .eye button.on { background: var(--green-bg); border-color: #b9e8c5; color: var(--green); font-weight: 600; }
+  .eye button.on.fault { background: var(--red-bg); border-color: #f5b5b3; color: var(--red); }
+  .rr textarea { width: 100%; margin-top: 10px; min-height: 38px; height: 38px; }
+  .rr textarea, #friday { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 14px; resize: vertical; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .rr textarea:focus, #friday:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(91,92,246,.18); }
+  #friday { width: 100%; min-height: 120px; line-height: 1.55; background: #fafafc; field-sizing: content; resize: none; }
+
+  /* ---------- Installing a new Owl Manager ---------- */
+  .installing { position: fixed; inset: var(--bar) 0 0 0; z-index: 40; background: linear-gradient(180deg, #5b5cf6, #4142cf); color: #fff;
+                display: flex; align-items: center; justify-content: center; }
+  .inst { width: 480px; max-width: 86vw; text-align: center; }
+  .inst .owl { width: 84px; height: 84px; animation: bob 2.6s ease-in-out infinite; }
+  .inst .owl .lid { animation: blink 4s infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+  .inst h2 { margin: 18px 0 2px; font-size: 25px; font-weight: 600; letter-spacing: -.3px; }
+  .inst .from { opacity: .85; font-size: 14.5px; }
+  .track { height: 10px; border-radius: 999px; background: rgba(255,255,255,.22); margin: 26px 0 12px; overflow: hidden; }
+  .fill { height: 100%; width: 0; border-radius: 999px; background: #fff; position: relative; overflow: hidden; }
+  .fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(91,92,246,.35), transparent); animation: sheen 1.5s linear infinite; }
+  @keyframes sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .inst .now { display: flex; justify-content: space-between; gap: 16px; font-size: 14.5px; text-align: left; font-variant-numeric: tabular-nums; }
+  .inst .now span:first-child { min-width: 0; }
+  .inst .say { animation: rise .25s ease; }
+  .inst .stages { display: flex; justify-content: space-between; margin: 30px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+  .inst .stages li { display: flex; align-items: center; gap: 8px; opacity: .6; transition: opacity .3s; }
+  .inst .stages li.on, .inst .stages li.ok { opacity: 1; }
+  .inst .stages i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); font-style: normal; font-size: 11px; font-weight: 800;
+                    display: flex; align-items: center; justify-content: center; transition: background .3s, color .3s; color: transparent; }
+  .inst .stages li.ok i { background: #fff; border-color: #fff; color: var(--purple); }
+  .inst .stages li.on i { border-color: #fff; background: rgba(255,255,255,.35); }
+  .inst .foot { margin-top: 30px; font-size: 13px; opacity: .85; }
+
+  .is-installing .topbar [data-view], .is-installing .ver { visibility: hidden; }
+
+  /* ---------- Movement ---------- */
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes from-right { from { opacity: 0; transform: translateX(26px); } }
+  @keyframes from-left { from { opacity: 0; transform: translateX(-26px); } }
+  @keyframes fade { from { opacity: 0; } }
+  #reportPage:not([hidden]) { animation: from-right .28s cubic-bezier(.2,.7,.3,1); }
+  #devicesPage:not([hidden]) { animation: from-left .28s cubic-bezier(.2,.7,.3,1); }
+  body.view-manager main, body.view-manager footer { animation: fade .35s ease; }
+  .topbar [data-view]:not([hidden]) { animation: fade .25s ease; }
+  .btn { transition: background .15s, border-color .15s, transform .12s, opacity .15s; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .icon-btn, .chip, .winbtn, .ghost { transition: background .15s, border-color .15s; }
+  tbody td { transition: background .15s; }
+  tbody.enter tr { animation: rise .34s ease backwards; }
+  tbody.enter tr:nth-child(2) { animation-delay: .04s; } tbody.enter tr:nth-child(3) { animation-delay: .08s; }
+  tbody.enter tr:nth-child(4) { animation-delay: .12s; } tbody.enter tr:nth-child(n+5) { animation-delay: .16s; }
+  .r-scroll.week-next > * { animation: from-right .24s ease; }
+  .r-scroll.week-prev > * { animation: from-left .24s ease; }
+  /* Boxes and banners ease in and out, even though the script only sets "hidden". */
+  .ask-scrim, .installing { transition: opacity .2s ease, display .2s allow-discrete; }
+  .ask-scrim .ask { transition: transform .24s cubic-bezier(.2,.9,.3,1.15); }
+  .ask-scrim[hidden], .installing[hidden] { opacity: 0; pointer-events: none; }
+  .ask-scrim[hidden] .ask { transform: translateY(10px) scale(.97); }
+  #changes, #pcAlerts, #appBox { transition: opacity .2s ease, transform .2s ease, display .2s allow-discrete; }
+  #changes[hidden], #pcAlerts[hidden], #appBox[hidden] { opacity: 0; transform: translateY(-6px); }
+  @starting-style {
+    .ask-scrim, .installing, #changes, #pcAlerts, #appBox { opacity: 0; }
+    .ask-scrim .ask { transform: translateY(10px) scale(.97); }
+    #changes, #pcAlerts, #appBox { transform: translateY(-6px); }
   }
-  .room textarea { min-height: 54px; }
-  .room textarea:focus, #friday:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(91,92,246,.18); }
-  #friday { min-height: 190px; line-height: 1.5; }
+  .drawer { transition: transform .28s cubic-bezier(.2,.8,.25,1); }
+  .drawer:not(.open) { visibility: hidden; transition: transform .22s ease-in, visibility .22s; }
+  /* A thin moving line along the top of the table while the Nest is being checked. */
+  .scan { flex: none; height: 3px; margin: 16px 14px -19px; z-index: 2; border-radius: 999px; overflow: hidden; opacity: 0; transition: opacity .3s; }
+  .scan.on { opacity: 1; }
+  .scan::after { content: ''; display: block; height: 100%; width: 34%; border-radius: 999px; background: var(--purple); }
+  .scan.on::after { animation: scan 1.2s ease-in-out infinite; }
+  @keyframes scan { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
+  .skel td { background: none !important; }
+  .skel i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, #eeeef2 25%, #f8f8fa 50%, #eeeef2 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: 0 0; } }
 
   .ask-scrim { position: fixed; inset: var(--bar) 0 0 0; background: rgba(20,20,30,.32); z-index: 20;
                display: flex; align-items: center; justify-content: center; }
@@ -362,6 +458,19 @@
     opacity: 0; transition: all .2s; pointer-events: none; z-index: 10;
   }
   .toast.show { opacity: 1; transform: translateX(-50%); }
+  /* Small windows: names and states first. Type and serial number are in the side panel. */
+  @media (max-width: 1060px) {
+    #headRow th:nth-child(4), #headRow th:nth-child(5), tr.device td:nth-child(4), tr.device td:nth-child(5),
+    #devicesPage col:nth-child(4), #devicesPage col:nth-child(5) { display: none; }
+  }
+  @media (max-height: 620px) {
+    main { padding-top: 12px; }
+    h1 { font-size: 28px; }
+    .chips, .changes, .updbox, .card, .r-scroll { margin-top: 10px; }
+    .scan { margin: 10px 14px -13px; }
+    td { height: 48px; }
+    th { padding: 10px 14px 8px; }
+  }
 </style>
 </head>
 <body class="view-signin">
@@ -416,7 +525,6 @@
           </button>
           <span class="when" id="when"></span>
         </div>
-        <div class="chips" id="chips"></div>
       </div>
       <div class="actions">
         <label class="search" title="Search devices (Ctrl+F)">
@@ -433,6 +541,8 @@
         </button>
       </div>
     </div>
+
+    <div class="chips" id="chips"></div>
 
     <div class="updbox" id="appBoxWrap">
       <div class="upd appupd" id="appBox" hidden>
@@ -466,6 +576,7 @@
       </button>
     </div>
 
+    <div class="scan" id="scan"></div>
     <div class="card">
       <table>
         <colgroup>
@@ -489,7 +600,7 @@
     </div>
    </section>
 
-   <!-- Weekly report: Owl status, the room health check and the Friday update -->
+   <!-- Weekly report: what needs doing, a line for each room, and the text to send -->
    <section class="page report" id="reportPage" hidden>
     <div class="header">
       <div>
@@ -502,7 +613,6 @@
         </div>
       </div>
       <div class="actions">
-        <button class="btn" id="copyFriday">Copy Friday update</button>
         <button class="btn" id="printReport">Print</button>
         <button class="btn primary" id="saveReport">Save report</button>
       </div>
@@ -510,34 +620,36 @@
 
     <div class="r-scroll">
       <div class="r-card">
-        <div class="r-title">Owl status <span class="r-note" id="rStatusNote"></span></div>
-        <div class="verdict" id="rVerdict"></div>
-        <div class="tiles" id="rTiles"></div>
-        <ul class="problems" id="rProblems"></ul>
+        <div class="hero" id="rHero">
+          <div class="badge" id="rIcon"></div>
+          <div>
+            <h2 id="rHeadline"></h2>
+            <p id="rText"></p>
+          </div>
+          <button class="btn" id="updateAll" hidden></button>
+        </div>
+        <ul class="todo" id="rTodo"></ul>
       </div>
 
       <div class="r-card">
-        <div class="r-title">Weekly health check <span class="r-note" id="hcProgress"></span>
-          <button class="btn small-btn setup" id="setupRooms" title="Make Owl Setup.exe for the meeting-room PCs, with this PC's room key in it">Set up room PCs</button>
+        <div class="r-title">Rooms
+          <span class="end"><button class="btn link small-btn" id="setupRooms" title="Make Owl Setup.exe for the meeting-room PCs, with this PC's room key in it">Set up room PCs</button></span>
         </div>
-        <div class="r-help">Checks marked <em>from the room PC</em> tick themselves from each room PC's own check, and
-          <em>Owls online in Nest</em> from the Nest. Tick the rest as you go; your answers save by themselves.
-          Each room shows its week day by day: <span class="key used">Used</span> <span class="key idle">Not used</span>
-          <span class="key none">No report</span> (PC off).</div>
         <div class="r-warn" id="receiverWarn" hidden></div>
-        <div class="rooms" id="rooms"></div>
+        <div id="rooms"></div>
       </div>
 
       <div class="r-card">
-        <div class="r-title">Friday update to Chris
-          <span class="r-note">Check and edit before sending. It fills in from the sections above.</span>
-          <button class="btn link small-btn" id="resetFriday" hidden>Reset to draft</button>
+        <div class="r-title">Automatic Report Text
+          <span class="end">
+            <button class="btn link small-btn" id="resetFriday" title="Throw away your changes and let it write itself again" hidden>Undo my changes</button>
+            <button class="btn primary" id="copyFriday">Copy</button>
+          </span>
         </div>
-        <textarea id="friday" spellcheck="true"></textarea>
+        <textarea id="friday" spellcheck="true" aria-label="Automatic Report Text"></textarea>
       </div>
     </div>
-   </section>
-  </main>
+   </section>  </main>
 
   <footer>
     <span id="status"></span>
@@ -573,6 +685,28 @@
   </aside>
 
   <div class="toast" id="toast"></div>
+
+  <!-- Shown while a new version of Owl Manager installs itself. -->
+  <div class="installing" id="installing" hidden>
+    <div class="inst" role="status">
+      <svg class="owl" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="14" fill="#fff"/>
+        <g class="lid" fill="#5b5cf6">
+          <circle cx="10" cy="13" r="4" fill="none" stroke="#5b5cf6" stroke-width="2"/><circle cx="18" cy="13" r="4" fill="none" stroke="#5b5cf6" stroke-width="2"/>
+          <circle cx="10" cy="13" r="1.4"/><circle cx="18" cy="13" r="1.4"/>
+        </g>
+        <path d="M12.6 18.5 L14 20.3 L15.4 18.5 Z" fill="#5b5cf6"/>
+      </svg>
+      <h2>Updating Owl Manager</h2>
+      <div class="from" id="instFrom"></div>
+      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="instTrack"><div class="fill" id="instFill"></div></div>
+      <div class="now"><span id="instSay"></span><span id="instPct">0%</span></div>
+      <ul class="stages" id="instStages">
+        <li><i>&#10003;</i>Download</li><li><i>&#10003;</i>Check</li><li><i>&#10003;</i>Install</li><li><i>&#10003;</i>Reopen</li>
+      </ul>
+      <div class="foot">Owl Manager closes for a moment at the end, then opens again by itself.</div>
+    </div>
+  </div>
 
   <!-- Asks whether to install a new version of Owl Manager itself, from GitHub. -->
   <div class="ask-scrim" id="appScrim" hidden>
@@ -618,6 +752,8 @@
   var state = { view: 'signin', devices: [], changes: [] };
   var sortKey = null, sortDir = 1;   // null = the app's order: problems first
   var query = '';
+  var rowsShown = 0;                 // Owls in the table last time it was drawn
+  var drawerFrom = null;
   var openName = null;               // Owl shown in the details panel
   var page = 'devices';              // 'devices' or 'report' (inside the Owl Manager view)
 
@@ -672,7 +808,7 @@
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1600);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, Math.max(1800, msg.length * 65));  // time to read it
   }
   function copy(text, label) {
     send('copy:' + text);
@@ -742,6 +878,8 @@
       var on = th.getAttribute('data-key') === sortKey;
       th.classList.toggle('sorted', on);
       th.querySelector('.arrow').textContent = on ? (sortDir > 0 ? '\u2193' : '\u2191') : '\u2193';
+      th.tabIndex = 0;
+      th.setAttribute('aria-sort', on ? (sortDir > 0 ? 'ascending' : 'descending') : 'none');
       th.title = on ? 'Sorted. Click to reverse; click again for problems first'
                     : 'Sort by ' + th.textContent.replace(/[\u2191\u2193]/g, '');
     });
@@ -752,6 +890,24 @@
     if (color) { var d = el('span', 'dot'); d.style.background = color; c.appendChild(d); }
     c.appendChild(document.createTextNode(label));
     return c;
+  }
+
+  // A summary badge that shows just those Owls; click it again to show them all.
+  function filterChip(label, color, word, count) {
+    var on = query.toLowerCase() === word, b = el('button', 'chip' + (on ? ' on' : ''));
+    var dot = el('span', 'dot');
+    dot.style.background = color;
+    b.appendChild(dot);
+    b.appendChild(document.createTextNode(label));
+    b.disabled = !count && !on;
+    b.title = on ? 'Click to show every Owl' : 'Show only these Owls';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.addEventListener('click', function () {
+      query = on ? '' : word;
+      $('search').value = query;
+      renderManager();
+    });
+    return b;
   }
 
   function renderManager() {
@@ -765,15 +921,16 @@
       : 'Showing ' + all.length + (all.length === 1 ? ' device' : ' devices');
     $('when').textContent = state.lastChecked ? '\u00b7  Last checked ' + state.lastChecked : '';
     $('refresh').classList.toggle('spinning', !!state.checking);
+    $('scan').classList.toggle('on', !!state.checking);
     $('status').textContent = state.status || '';
     $('status').title = state.status || '';
 
     var chips = $('chips');
     chips.textContent = '';
     if (all.length) {
-      chips.appendChild(chip((all.length - offline) + ' online', '#22a447'));
-      chips.appendChild(chip(offline + ' offline', offline ? '#d8443f' : '#b8b8c0'));
-      chips.appendChild(chip(updates + (updates === 1 ? ' update waiting' : ' updates waiting'), updates ? '#f2994a' : '#b8b8c0'));
+      chips.appendChild(filterChip((all.length - offline) + ' online', '#22a447', 'online', all.length - offline));
+      chips.appendChild(filterChip(offline + ' offline', offline ? '#d8443f' : '#b8b8c0', 'offline', offline));
+      chips.appendChild(filterChip(updates + (updates === 1 ? ' update waiting' : ' updates waiting'), updates ? '#f2994a' : '#b8b8c0', 'update', updates));
       chips.appendChild(offline + updates === 0 ? chip('All OK', null, 'ok') : chip('Needs attention', null, 'attention'));
     }
 
@@ -797,6 +954,8 @@
     var body = $('rows');
     body.parentNode.classList.toggle('noip', !state.admin);  // IPs only when run as administrator
     body.textContent = '';
+    body.classList.toggle('enter', !rowsShown && list.length > 0);  // the first time they appear
+    rowsShown = all.length;
     if (!list.length) {
       var tr = el('tr', 'empty');
       var td = el('td');
@@ -810,6 +969,18 @@
       }
       tr.appendChild(td);
       body.appendChild(tr);
+      if (state.checking && !all.length) {
+        for (var s = 0; s < 4; s++) {
+          var sk = el('tr', 'skel');
+          for (var k = 0; k < 7; k++) {
+            var cell = el('td'), bone = el('i');
+            bone.style.width = [70, 60, 65, 80, 75, 60, 70][(k + s) % 7] + '%';
+            cell.appendChild(bone);
+            sk.appendChild(cell);
+          }
+          body.appendChild(sk);
+        }
+      }
       return;
     }
 
@@ -834,8 +1005,8 @@
       statusTd.appendChild(pillFor(d));
       tr.appendChild(statusTd);
 
-      var pcs = pcStateFor(d.name), pcTd = el('td');
-      var pcPill = el('span', 'pill ' + pcs.cls, pcs.label);
+      var room0 = roomOfOwl(d.name), pcs = pcStateFor(d.name), pcTd = el('td', room0 ? '' : 'muted');
+      var pcPill = room0 ? el('span', 'pill ' + pcs.cls, pcs.label) : el('span', 'none', pcs.label);
       pcTd.title = pcs.detail;
       pcTd.appendChild(pcPill);
       tr.appendChild(pcTd);
@@ -855,7 +1026,12 @@
       } else if (d.update) { var w = el('span', 'warn', '!'); w.title = 'Software update available'; sw.appendChild(w); }
       tr.appendChild(sw);
       var room = roomOfOwl(d.name);
-      var roomTd = el('td', room ? '' : 'muted', room || 'Not set');
+      var roomTd = el('td', room ? '' : 'muted', room ? undefined : 'Not set');
+      if (room) {  // "Park Street" with "Pickering" under it, so long names fit
+        roomTd.appendChild(el('div', 'place', short(room)));
+        var site = room.split(',').slice(1).join(',').trim();
+        if (site) roomTd.appendChild(el('small', '', site));
+      }
       roomTd.title = room || 'Click the Owl and choose its room';
       tr.appendChild(roomTd);
       var ipTd = el('td', 'ipcol', d.ip);
@@ -1041,7 +1217,7 @@
     reportOvernight();
     return changed;
   }
-  setInterval(function () { if (runOvernight()) render(); }, 60 * 1000);
+  setInterval(function () { if (runOvernight()) render(); autoSaveReport(); }, 60 * 1000);
 
   // ---------- one-click TeamViewer ----------
   // The room PC's TeamViewer ID, from its latest check.
@@ -1115,7 +1291,7 @@
     box.appendChild(head);
     var room = roomOfOwl(d.name);
 
-    // Room picker: which room this Owl is in (the same setting as "Owls in this room").
+    // Room picker: which room this Owl is in. Set by itself when the room PC has the same name.
     var pickRow = el('div', 'roompick');
     pickRow.appendChild(el('span', 'small', 'Room'));
     var sel = el('select');
@@ -1123,6 +1299,7 @@
     ROOMS.forEach(function (r) { sel.appendChild(new Option(r, r)); });
     sel.value = room || '';
     function setRoom(r) {
+      if (r) delete store.noAuto[d.name]; else store.noAuto[d.name] = true;  // left out on purpose
       ROOMS.forEach(function (x) {
         var list = (store.roomOwls[x] || []).filter(function (n) { return n !== d.name; });
         if (x === r) list.push(d.name);
@@ -1196,11 +1373,12 @@
   // ---------- details panel ----------
   function openDrawer(name) {
     openName = name;
+    drawerFrom = document.activeElement;
     renderDrawer();
     $('drawer').classList.add('open');
     $('drawer').setAttribute('aria-hidden', 'false');
     $('scrim').classList.add('open');
-    renderManager();
+    if (page === 'devices') renderManager();
     $('dClose').focus();
   }
   function closeDrawer() {
@@ -1209,7 +1387,8 @@
     $('drawer').classList.remove('open');
     $('drawer').setAttribute('aria-hidden', 'true');
     $('scrim').classList.remove('open');
-    renderManager();
+    if (page === 'devices') renderManager();
+    else if (drawerFrom && drawerFrom.isConnected) drawerFrom.focus({ preventScroll: true });
   }
   function renderDrawer() {
     if (!openName) return;
@@ -1235,8 +1414,7 @@
     var dl = $('dList');
     dl.textContent = '';
     var pcs = pcStateFor(d.name);
-    var rows = [['Status', d.status], ['PC', pcs.detail],
-     ['Device Type', d.type], ['Serial Number', d.serial, true],
+    var rows = [['PC', pcs.detail], ['Serial Number', d.serial, true],  // status and type are in the heading
      ['SW Version', d.software + (d.update ? '  (update available)' : '')],
      ['Location', roomOfOwl(d.name) || 'Not set: choose the room below']];
     if (state.admin) rows.push(['IP Address', d.ip, true]);
@@ -1264,7 +1442,7 @@
     up.hidden = !d.update || isActive(upd);
     up.textContent = call ? (waiting ? 'You\u2019ll be asked when the meeting ends' : 'Update when the meeting ends') : 'Update this Owl';
     up.disabled = !d.online || (call && waiting);
-    up.title = d.online ? '' : 'This Owl is offline, so it can\u2019t update until it\u2019s back online.';
+    up.title = d.online ? 'Owl Manager presses Update in the Nest for you and shows how it\u2019s going here. The Owl restarts for a few minutes.' : 'This Owl is offline, so it can\u2019t update until it\u2019s back online.';
     var tn = $('dTonight');
     tn.hidden = up.hidden;
     up.classList.toggle('wide', !!call);  // the meeting wording is longer
@@ -1275,7 +1453,7 @@
       ? 'Needs this Owl\u2019s room PC to be set up and reporting, so Owl Manager can tell the room is free'
       : 'Updates between ' + NIGHT_TEXT + ', once the room is free';
     renderConnect(d.name);
-    $('dUpdateNote').hidden = up.hidden;
+    $('dUpdateNote').hidden = up.hidden || !call;  // the rest is in the button's tooltip
     $('dUpdateNote').textContent = call
       ? 'A meeting is on in ' + roomOfOwl(d.name) + ' (' + (call.app || 'camera in use') + ' since ' + call.start +
         '). Owls are never updated during a meeting; Owl Manager asks you again once it ends.'
@@ -1295,9 +1473,10 @@
     ['teamviewer', 'TeamViewer session works'],
     ['card', 'Guidance card present']
   ];
+  var EYE_CHECKS = [['paired', 'Owl Bar and Owl 4+ paired'], ['call', 'Test call looked and sounded right'], ['card', 'Guidance card is there']];
   var RESULTS = ['Pass', 'Fixed', 'Fault'];
   // Saved by the app in Documents\Owl Reports\Health checks.json.
-  var store = { version: 1, roomOwls: {}, weeks: {}, overnight: {} };
+  var store = { version: 1, roomOwls: {}, weeks: {}, overnight: {}, noAuto: {} };
   var week = mondayOf(new Date());
   var saveTimer = null;
 
@@ -1323,6 +1502,7 @@
     var wd = store.weeks[w];
     ROOMS.forEach(function (r) {
       if (!wd.rooms[r]) wd.rooms[r] = { result: '', checks: {}, notes: '' };
+      if (!wd.rooms[r].checks) wd.rooms[r].checks = {};
     });
     return wd;
   }
@@ -1333,20 +1513,18 @@
     saveTimer = setTimeout(function () { send('health:' + JSON.stringify(store)); }, 400);
   }
 
-  // "Owls online in Nest, firmware current", worked out from the Nest for this week.
-  function owlCheck(room) {
-    var names = store.roomOwls[room] || [];
-    if (!names.length) return null;
-    var problems = [];
+  // "Owls online in Nest, firmware current", for a room, from a list of Owls.
+  function owlCheck(room, devices) {
+    var names = store.roomOwls[room] || [], problems = [];
+    if (!names.length || !devices.length) return null;
     names.forEach(function (n) {
-      var d = findDevice(n);
+      var d = devices.filter(function (x) { return x.name === n; })[0];
       if (!d) problems.push(n + ' not found');
       else if (!d.online) problems.push(n + ' offline');
       else if (d.update) problems.push(n + ' update waiting');
     });
     return { ok: problems.length === 0, why: problems.join(', ') };
   }
-
   // ---------- room PC results ----------
   // Sent by OwlRoomCheck.exe on each meeting-room PC, through the app.
   // roomReports[room][date] = that day's latest report.
@@ -1414,6 +1592,7 @@
     }
     roomsLoadedOnce = true;
     if (worse) send('flash');
+    recordWeek();
     runOvernight();
     render();
     showNextUpdateAsk();  // a meeting may have ended
@@ -1476,7 +1655,7 @@
     };
   }
   function short(room) { return room.split(',')[0]; }
-  // Room use and power lock for the Friday update, from the room PCs.
+  // Room use and power lock for the report text, from the room PCs.
   function roomUseSummary(w) {
     var today = iso(new Date()), used = [], idle = [], silent = [], locked = [], notLocked = [];
     ROOMS.forEach(function (room) {
@@ -1493,259 +1672,391 @@
     return { any: used.length + idle.length + silent.length > 0, used: used, idle: idle, silent: silent, locked: locked, notLocked: notLocked };
   }
 
-  function counts() {
-    var all = state.devices || [], offline = 0, updates = 0;
-    all.forEach(function (d) { if (!d.online) offline++; if (d.update) updates++; });
-    return { total: all.length, online: all.length - offline, offline: offline, updates: updates };
+  function counts(list) {
+    var offline = 0, updates = 0;
+    list.forEach(function (d) { if (!d.online) offline++; if (d.update) updates++; });
+    return { total: list.length, online: list.length - offline, offline: offline, updates: updates };
   }
   function namesList(list) {
     if (list.length <= 1) return list.join('');
     return list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
   }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+
+  // ---------- the health check, which fills itself in ----------
+  // A room's result for a week, from its room PC's reports and the Nest:
+  //   Fault: something is wrong now. Fixed: it was wrong earlier in the week. Pass: all fine.
+  // Null if the room has no room PC reports that week.
+  var FAILS = {  // what to call each check when it fails
+    kit: 'The Owl isn\u2019t connected to the PC', signedIn: 'Nobody is logged in', restart: 'Windows is waiting to restart',
+    power: 'The PC can be shut down or go to sleep', windows: 'Windows updates are behind', teams: 'Teams is out of date',
+    teamviewer: 'TeamViewer isn\u2019t running', disk: 'The disk is nearly full'
+  };
+  function autoRoom(room, w) {
+    var r = latestInWeek(room, w), owls = owlCheck(room, weekDevices(w));
+    if (!r) return null;
+    var items = [], fixed = [];
+    PC_CHECKS.forEach(function (c) {
+      if (!r.checks[c[0]]) return;  // an older room check that doesn't do this one
+      var p = pcPart(r, c[0]);
+      items.push({ key: c[0], label: c[1], ok: p.ok, detail: p.detail, fail: FAILS[c[0]] });
+      if (p.ok && c[0] !== 'signedIn' && weekDates(w).some(function (d) {
+        var e = d < r.date && roomReports[room][d];
+        return e && e.checks[c[0]] && !pcPart(e, c[0]).ok;
+      })) fixed.push(c[1]);
+    });
+    if (owls) items.push({ key: 'owls', label: 'Owls online and up to date', ok: owls.ok, detail: owls.ok ? '' : owls.why, fail: owls.why });
+    var bad = items.filter(function (i) { return !i.ok; });
+    return { result: bad.length ? 'Fault' : fixed.length ? 'Fixed' : 'Pass', items: items, fixed: fixed,
+      bad: bad.map(function (i) { return i.fail; }), pc: r.pc, date: r.date, time: r.time };
+  }
+  // The result to show and report: worked out by itself where a room PC reports, otherwise
+  // what someone entered by hand. A past week keeps what was recorded at the time.
+  function roomResult(room, w) {
+    var x = weekData(w).rooms[room], past = w !== mondayOf(new Date());
+    var hand = x.result ? { result: x.result, bad: [], fixed: [], hand: true } : null;
+    if (past && hand) return hand;
+    return autoRoom(room, w) || (x.auto && x.auto.result ? x.auto : null) || hand;
+  }
+
+  // The Owls as they were in a week: live this week, or as last seen in a past one.
+  function weekDevices(w) {
+    if (w === mondayOf(new Date()) && (state.devices || []).length) return state.devices;
+    return weekData(w).owls || [];
+  }
+
+  // Runs whenever the Nest or a room PC reports, whether or not the report is open: keeps
+  // this week's record up to date, so past weeks show what was true at the time.
+  function recordWeek() {
+    if (!healthLoaded) return;
+    var w = mondayOf(new Date()), wd = weekData(w), before = JSON.stringify([wd, store.roomOwls]);
+    matchRooms();
+    if ((state.devices || []).length && !state.checking) {
+      wd.owls = state.devices.map(function (d) {
+        return { name: d.name, status: d.status, type: d.type, serial: d.serial, software: d.software, online: d.online, update: d.update };
+      });
+    }
+    ROOMS.forEach(function (room) {
+      var a = autoRoom(room, w), x = wd.rooms[room], oc = owlCheck(room, weekDevices(w));
+      if (oc) x.checks.owls = oc.ok;
+      if (!a) return;
+      Object.keys(PC_PARTS).forEach(function (k) { var p = pcCheck(room, k, w); if (p) x.checks[k] = p.ok; });
+      x.auto = { result: a.result, bad: a.bad, fixed: a.fixed };
+    });
+    if (JSON.stringify([wd, store.roomOwls]) !== before) saveStore();
+    autoSaveReport();
+  }
+
+  // Puts an Owl in a room by itself when the room's PC has the same name (OWLTWO and OWLTWOBAR
+  // go with the PC called OWLTWO). Choosing "Not in a room" for an Owl stops this for it.
+  function matchRooms() {
+    var simple = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    (state.devices || []).forEach(function (d) {
+      if (roomOfOwl(d.name) || store.noAuto[d.name]) return;
+      var name = simple(d.name), base = name.replace(/BAR$/, '');
+      var hits = ROOMS.filter(function (r) {
+        var rep = latestEver(r), pc = rep && simple(rep.pc);
+        return pc && (pc === name || pc === base);
+      });
+      if (hits.length !== 1) return;
+      (store.roomOwls[hits[0]] = store.roomOwls[hits[0]] || []).push(d.name);
+      toast(d.name + ' matched to ' + short(hits[0]) + ' by its PC\u2019s name');
+    });
+  }
+
+  // Saves the week's report by itself: Friday from 16:00, or over the weekend.
+  var SAVE_HOUR = 16, savingWeek = '';
+  function autoSaveReport() {
+    var now = clock(), day = now.getDay(), w = mondayOf(now);
+    if (!(day === 6 || day === 0 || (day === 5 && now.getHours() >= SAVE_HOUR))) return;
+    if (!healthLoaded || !roomsLoadedOnce || state.view !== 'manager' || state.checking || !(state.devices || []).length) return;
+    if (weekData(w).saved || savingWeek === w) return;
+    savingWeek = w;
+    var shown = week;
+    week = w;
+    var html = buildReportHtml();
+    week = shown;
+    send('autosave:' + w + '\n' + html);
+  }
+  function autoSaved(msg) {
+    if (!msg.ok) { setTimeout(function () { savingWeek = ''; }, 15 * 60 * 1000); return; }  // try again later
+    var now = clock();
+    weekData(msg.week).saved = now.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    saveStore();
+    toast('This week\u2019s report has been saved');
+    render();
+  }
 
   function healthSummary(w) {
-    var wd = weekData(w), done = [], tally = { Pass: 0, Fixed: 0, Fault: 0 }, notes = [], todo = [];
+    var done = [], tally = { Pass: 0, Fixed: 0, Fault: 0 }, notes = [], todo = [];
     ROOMS.forEach(function (r) {
-      var x = wd.rooms[r];
-      if (x.result) { done.push(r); tally[x.result]++; } else todo.push(r);
-      if (x.notes && (x.result === 'Fault' || x.result === 'Fixed')) {
-        notes.push(r.split(',')[0] + ': ' + x.notes.trim().replace(/[.\s]+$/, ''));
+      var x = weekData(w).rooms[r], res = roomResult(r, w), say = [];
+      if (!res) { todo.push(short(r)); }
+      else {
+        done.push(short(r));
+        tally[res.result]++;
+        if (res.bad.length) say.push(res.bad.join('; '));
+        if (res.fixed.length) say.push('fixed this week: ' + res.fixed.join(', ').toLowerCase());
       }
+      if (x.notes && x.notes.trim()) say.push(x.notes.trim().replace(/[.\s]+$/, ''));
+      if (say.length) notes.push(short(r) + ': ' + say.join('; '));
     });
     return { done: done, todo: todo, tally: tally, notes: notes };
   }
 
-  function fridayDraft() {
-    var c = counts(), all = state.devices || [];
-    var down = all.filter(function (d) { return !d.online; }).map(function (d) { return d.name; });
-    var upd = all.filter(function (d) { return d.update; }).map(function (d) { return d.name; });
-    var s = 'Action 2 - Updates: Owl automatic updates are managed through the Nest. ' +
-      c.online + ' of ' + c.total + ' Owl devices online';
-    s += c.updates === 0 ? ', all on current software. ' : '; ' + c.updates + ' with an update outstanding. ';
-    if (c.offline + c.updates === 0) s += 'On track.';
-    else {
-      var parts = [];
-      if (down.length) parts.push(namesList(down) + (down.length > 1 ? ' are' : ' is') + ' back online');
-      if (upd.length) parts.push(namesList(upd) + (upd.length > 1 ? ' are' : ' is') + ' updated');
-      s += 'At risk until ' + parts.join(' and ') + '.';
+  // Automatic Report Text: only what Owl Manager knows, so there are no blanks to fill in.
+  function reportDraft() {
+    var all = weekDevices(week), c = counts(all), out = [];
+    if (all.length) {
+      var down = all.filter(function (d) { return !d.online; }).map(function (d) { return d.name; });
+      var upd = all.filter(function (d) { return d.update; }).map(function (d) { return d.name; });
+      var s = 'Action 2 - Updates: Owl automatic updates are managed through the Nest. ' + c.online + ' of ' + c.total + ' Owls online';
+      s += c.updates ? '; ' + c.updates + ' with an update outstanding. ' : ', all on current software. ';
+      if (!down.length && !upd.length) s += 'On track.';
+      else {
+        var parts = [];
+        if (down.length) parts.push(namesList(down) + (down.length > 1 ? ' are' : ' is') + ' back online');
+        if (upd.length) parts.push(namesList(upd) + (upd.length > 1 ? ' are' : ' is') + ' updated');
+        s += 'At risk until ' + parts.join(' and ') + '.';
+      }
+      out.push(s);
     }
-    var h = healthSummary(week);
-    var hc = 'Action 7 - Weekly health check: ';
-    if (!h.done.length) hc += '[not done yet this week]';
-    else {
-      var bits = [];
-      RESULTS.forEach(function (r) { if (h.tally[r]) bits.push(h.tally[r] + ' ' + r.toLowerCase()); });
-      hc += h.done.length + ' of ' + ROOMS.length + ' rooms checked (w/c ' + longDate(week) + '): ' + bits.join(', ') + '.';
-      if (h.notes.length) hc += ' ' + h.notes.join('; ') + '.';
-      if (h.todo.length) hc += ' Still to check: ' + namesList(h.todo.map(function (r) { return r.split(',')[0]; })) + '.';
-    }
+    var h = healthSummary(week), bits = [];
+    if (h.tally.Pass) bits.push(h.tally.Pass + ' passed');
+    if (h.tally.Fixed) bits.push(h.tally.Fixed + ' fixed');
+    if (h.tally.Fault) bits.push(h.tally.Fault + ' with a fault');
+    var hc = 'Action 7 - Weekly health check: ' + h.done.length + ' of ' + ROOMS.length + ' rooms checked' + (bits.length ? ' (' + bits.join(', ') + ')' : '') + '.';
+    if (h.notes.length) hc += ' ' + h.notes.join('. ') + '.';
+    if (h.todo.length && h.done.length) hc += ' Not checked: ' + namesList(h.todo) + '.';
     var use = roomUseSummary(week);
     if (use.any) {
       var u = [];
       if (use.used.length) u.push(use.used.join(', '));
       if (use.idle.length) u.push(namesList(use.idle) + ' not used');
       if (use.silent.length) u.push(namesList(use.silent) + ' sent no reports (PC off)');
-      hc += ' Room use this week: ' + u.join('; ') + '.';
+      hc += ' Room use: ' + u.join('; ') + '.';
     }
-    var a8 = 'Action 8 - Always on: ';
+    out.push(hc);
     if (use.locked.length + use.notLocked.length) {
-      a8 += use.locked.length ? 'PCs locked on: ' + namesList(use.locked) + '.' : 'No room PCs locked on yet.';
-      if (use.notLocked.length) a8 += ' Not yet locked on: ' + namesList(use.notLocked) + '.';
-      a8 += ' [auto power-on progress]';
-    } else {
-      a8 += '[PCs locked on / auto power-on progress]';
+      out.push('Action 8 - Always on: ' + (use.locked.length ? 'PCs locked on: ' + namesList(use.locked) + '.' : 'No room PCs locked on yet.') +
+        (use.notLocked.length ? ' Not yet locked on: ' + namesList(use.notLocked) + '.' : ''));
     }
-    return [s, hc,
-      'Action 5 - PLC / Trust meetings: [start times, any time lost and why]',
-      a8,
-      'Decisions needed from the Executive: [none / list]'].join('\n');
+    return out.join('\n');
   }
-  function fridayText() {
+  function reportText() {
     var wd = weekData(week);
-    return wd.draft !== null && wd.draft !== undefined ? wd.draft : fridayDraft();
+    return wd.draft !== null && wd.draft !== undefined ? wd.draft : reportDraft();
+  }
+
+  // ---------- the report page ----------
+  var ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var ICON_BAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5.5v8M12 18v.1"/></svg>';
+  var ICON_WAIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5V12l3.5 2"/><circle cx="12" cy="12" r="8.5"/></svg>';
+  var CHEV = '<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+  var openRooms = {};  // rooms opened up on the report
+
+  // What needs doing: [{title, hint, label, go}]. Owls set to update tonight are in hand.
+  function reportTodo(all, live) {
+    var out = [];
+    all.forEach(function (d) {
+      var open = live && findDevice(d.name) ? function () { openDrawer(d.name); } : null;
+      if (!d.online) {
+        if (live && isActive(updateFor(d.name))) return;
+        out.push({ title: d.name + (live ? ' is offline' : ' was offline'), hint: live ? 'Check its power and Wi-Fi' : '', go: open });
+      } else if (d.update && !(live && (tonight(d.name) || isActive(updateFor(d.name))))) {
+        out.push({ title: d.name + (live ? ' has an update waiting' : ' had an update waiting'), hint: '', go: open });
+      }
+    });
+    ROOMS.forEach(function (room) {
+      var res = roomResult(room, week);
+      if (!res) return;
+      var bad = res.items ? res.items.filter(function (i) { return !i.ok && i.key !== 'owls'; }).map(function (i) { return i.fail; })
+        : res.hand && res.result === 'Fault' ? ['Marked as a fault'] : (res.bad || []);
+      var go = function () { showRoom(room); };
+      if (live && res.date && res.date < iso(new Date()) && [0, 6].indexOf(new Date().getDay()) < 0) {
+        out.push({ title: short(room) + '\u2019s PC hasn\u2019t reported today', hint: 'Is ' + res.pc + ' switched on?', go: go });
+      } else if (bad.length) {
+        out.push({ title: short(room) + ': ' + bad[0].charAt(0).toLowerCase() + bad[0].slice(1), hint: bad.length > 1 ? 'and ' + (bad.length - 1) + ' more' : '', go: go });
+      }
+    });
+    return out;
+  }
+  function showRoom(room) {
+    openRooms[room] = true;
+    var row = $('rooms').children[ROOMS.indexOf(room)];
+    if (!row) return;
+    row.classList.add('open');
+    row.querySelector('.rr-head').setAttribute('aria-expanded', 'true');
+    setTimeout(function () { row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 270);
   }
 
   function renderReport() {
-    var c = counts(), all = state.devices || [];
-    $('weekLabel').textContent = 'Week commencing ' + longDate(week) + (isThisWeek() ? ' (this week)' : '');
-    $('weekNext').disabled = isThisWeek();
-    $('rWhen').textContent = state.lastChecked ? '\u00b7  Owls checked ' + state.lastChecked : '';
-    $('rStatusNote').textContent = state.checking ? 'Checking the Owls in the Nest\u2026' : (isThisWeek() ? '' : 'Live from the Nest now, not as it was that week');
+    var live = isThisWeek(), all = weekDevices(week), wd = weekData(week);
+    $('weekLabel').textContent = live ? 'This week' : 'Week of ' + longDate(week);
+    $('weekNext').disabled = live;
+    $('rWhen').textContent = live && state.lastChecked ? '\u00b7  Checked ' + state.lastChecked : '';
+    $('status').textContent = wd.saved ? 'Saved to Documents\\Owl Reports, ' + wd.saved
+      : live ? 'Saves itself every Friday at ' + SAVE_HOUR + ':00 while Owl Manager is open' : '';
 
-    var v = $('rVerdict');
-    if (!all.length) { v.className = 'verdict wait'; v.textContent = state.checking ? 'Checking the Owls in the Nest\u2026' : 'No Owl data yet. Press F5 to check the Nest.'; }
-    else if (c.offline + c.updates === 0) { v.className = 'verdict ok'; v.textContent = 'All OK: every Owl is online and up to date.'; }
-    else { v.className = 'verdict bad'; v.textContent = 'Needs attention: ' + (c.offline + c.updates) + ' issue' + (c.offline + c.updates === 1 ? '' : 's') + '.'; }
+    var todo = reportTodo(all, live), hero = $('rHero'), cls, icon, title, text;
+    var auto = ROOMS.filter(function (r) { return latestInWeek(r, week); }).length;
+    if (!all.length && !auto) {
+      cls = ''; icon = ICON_WAIT;
+      title = live ? (state.checking ? 'Checking the Owls\u2026' : 'No Owls checked yet') : 'Nothing was recorded this week';
+      text = live ? (state.checking ? 'This takes a few seconds.' : 'Press F5 to check the Nest.') : 'Owl Manager wasn\u2019t recording weeks yet, or wasn\u2019t open.';
+    } else {
+      cls = todo.length ? 'bad' : 'ok'; icon = todo.length ? ICON_BAD : ICON_OK;
+      title = todo.length ? plural(todo.length, 'thing needs', 'things need') + ' attention' : 'Everything\u2019s ready';
+      if (!live) title = todo.length ? plural(todo.length, 'thing') + ' needed attention' : 'Everything was ready';
+      var c = counts(all);
+      text = (all.length ? c.online + ' of ' + plural(c.total, 'Owl') + ' online' : 'Owls not recorded') + '  \u00b7  ' +
+        (auto ? plural(auto, 'room') + ' checked automatically' : 'no rooms checked automatically yet');
+    }
+    hero.className = 'hero ' + cls;
+    if (hero.getAttribute('data-icon') !== (cls || 'wait')) {  // don't redraw it on every refresh
+      hero.setAttribute('data-icon', cls || 'wait');
+      $('rIcon').innerHTML = icon;
+    }
+    $('rHeadline').textContent = title;
+    $('rText').textContent = text;
 
-    var tiles = $('rTiles');
-    tiles.textContent = '';
-    [[c.total, 'Owls', null], [c.online, 'Online', '#22a447'], [c.offline, 'Offline', c.offline ? '#d8443f' : '#b8b8c0'],
-     [c.updates, 'Updates waiting', c.updates ? '#f2994a' : '#b8b8c0']].forEach(function (t) {
-      var tile = el('div', 'tile');
-      tile.appendChild(el('div', 'n', String(t[0])));
-      var l = el('div', 'l');
-      if (t[2]) { var dot = el('span', 'dot'); dot.style.background = t[2]; l.appendChild(dot); }
-      l.appendChild(document.createTextNode(t[1]));
-      tile.appendChild(l);
-      tiles.appendChild(tile);
-    });
+    // One button for every Owl that can safely update tonight.
+    var can = live ? all.filter(function (d) { return d.update && !tonight(d.name) && !isActive(updateFor(d.name)) && canOvernight(d.name); }) : [];
+    $('updateAll').hidden = !can.length;
+    $('updateAll').textContent = can.length === 1 ? 'Update ' + can[0].name + ' tonight' : 'Update ' + can.length + ' Owls tonight';
+    $('updateAll').title = namesList(can.map(function (d) { return d.name; })) + ': between ' + NIGHT_TEXT + ', once each room is free';
 
-    var pl = $('rProblems');
-    pl.textContent = '';
-    all.forEach(function (d) {
-      if (!d.online) {
-        var li = el('li');
-        li.appendChild(el('strong', '', d.name));
-        li.appendChild(document.createTextNode(' (' + d.type + ') is offline. '));
-        li.appendChild(el('span', 'why', 'Check its power and Wi-Fi before the next booking: an offline Owl misses its overnight updates, then updates and may lose its pairing at the start of the next meeting.'));
-        pl.appendChild(li);
+    var ul = $('rTodo');
+    ul.textContent = '';
+    todo.forEach(function (t) {
+      var li = el('li'), what = el('div', 'what');
+      what.appendChild(el('b', '', t.title));
+      if (t.hint) what.appendChild(el('span', '', t.hint));
+      li.appendChild(what);
+      if (t.go) {
+        var b = el('button', 'btn small-btn', 'Show');
+        b.addEventListener('click', t.go);
+        li.appendChild(b);
       }
-      if (d.update) {
-        var li2 = el('li');
-        li2.appendChild(el('strong', '', d.name));
-        li2.appendChild(document.createTextNode(' (' + d.type + ') has a software update waiting (now on ' + d.software + ').'));
-        pl.appendChild(li2);
-      }
+      ul.appendChild(li);
     });
 
     renderRooms();
 
     var f = $('friday');
-    if (document.activeElement !== f) f.value = fridayText();
-    var wd = weekData(week);
+    if (document.activeElement !== f) f.value = reportText();
     $('resetFriday').hidden = wd.draft === null || wd.draft === undefined;
   }
 
   function renderRooms() {
-    var wd = weekData(week), box = $('rooms'), live = isThisWeek();
-    var h = healthSummary(week);
-    $('hcProgress').textContent = h.done.length + ' of ' + ROOMS.length + ' rooms done';
-    // Keep the cursor where it is while someone types a note.
-    var focused = document.activeElement && document.activeElement.getAttribute('data-room');
-    if (focused && box.contains(document.activeElement)) return;
-    box.textContent = '';
-    var changed = false;
+    var box = $('rooms'), live = isThisWeek();
     var rw = $('receiverWarn');
     rw.hidden = !receiver || receiver.listening;
     rw.textContent = receiver && !receiver.listening ? 'Owl Manager can\u2019t receive the room PCs\u2019 checks: ' + receiver.error + '.' : '';
-    ROOMS.forEach(function (room) {
-      var x = wd.rooms[room];
-      function setAuto(k, v) { if (x.checks[k] !== v) { x.checks[k] = v; changed = true; } }
-      if (live) {
-        var auto = owlCheck(room);
-        if (auto) setAuto('owls', auto.ok);
-      }
-      Object.keys(PC_PARTS).forEach(function (k) {
-        var a = pcCheck(room, k, week);
-        if (a) setAuto(k, a.ok);
-      });
-      var card = el('div', 'room' + (x.result === 'Fault' ? ' fault' : (x.result ? ' done' : '')));
-      var head = el('div', 'room-head');
-      head.appendChild(el('h3', '', room));
-      var seg = el('div', 'seg');
-      RESULTS.forEach(function (r) {
-        var b = el('button', r.toLowerCase() + (x.result === r ? ' on' : ''), r);
-        b.title = x.result === r ? 'Click again to clear' : 'Result: ' + r;
-        b.addEventListener('click', function () {
-          x.result = x.result === r ? '' : r;
-          saveStore();
-          renderReport();
-        });
-        seg.appendChild(b);
-      });
-      head.appendChild(seg);
-      card.appendChild(head);
+    // Keep the cursor where it is while someone types a note.
+    if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+    var focused = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-f') : null;
+    box.textContent = '';
+    ROOMS.forEach(function (room, index) {
+      var x = weekData(week).rooms[room], res = roomResult(room, week), rep = latestInWeek(room, week), known = latestEver(room);
+      var row = el('div', 'rr' + (openRooms[room] ? ' open' : ''));
+      var head = el('button', 'rr-head');
+      head.setAttribute('data-f', 'h' + index);
+      head.setAttribute('aria-expanded', openRooms[room] ? 'true' : 'false');
+      var good = res && res.result !== 'Fault';
+      head.appendChild(el('span', 'mark ' + (res ? (good ? 'ok' : 'bad') : ''), res ? (good ? '\u2713' : '!') : '\u2013'));
+      var name = el('span', 'room');
+      name.appendChild(el('b', '', short(room)));
+      name.appendChild(el('small', '', room.split(',').slice(1).join(',').trim()));
+      head.appendChild(name);
 
-      // The room PC's own report: which PC, when it last reported, and the week day by day.
-      var pcl = el('div', 'pcline'), latest = latestEver(room), todayIso = iso(new Date());
-      if (latest) {
-        pcl.appendChild(el('span', '', 'Room PC ' + latest.pc + ' \u00b7 last check ' +
-          (latest.date === todayIso ? 'today ' : longDate(latest.date) + ' ') + latest.time));
-        if (latest.date < todayIso && live) pcl.appendChild(el('span', 'warn', 'Nothing today yet: is the PC on?'));
-      } else {
-        pcl.appendChild(el('span', '', 'No room PC reporting yet. Use Set up room PCs to install the check on it.'));
-      }
-      card.appendChild(pcl);
-      if (latest) {
-        var strip = el('div', 'week-strip');
-        weekDates(week).forEach(function (d) {
-          var st = dayStatus(room, d), p = d.split('-');
-          var cell = el('div', 'day ' + st.cls + (d === todayIso ? ' today' : ''));
-          cell.appendChild(el('b', '', new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + (+p[2])));
-          cell.appendChild(document.createTextNode(st.text));
-          if (st.sub) cell.appendChild(el('small', '', st.sub));
-          if (st.title) cell.title = st.title;
-          strip.appendChild(cell);
-        });
-        card.appendChild(strip);
-      }
+      var line, uses = 0, past = 0;
+      if (rep) weekDates(week).slice(0, 5).forEach(function (d) { if (d <= iso(new Date())) { past++; if (dayStatus(room, d).used) uses++; } });
+      if (!res) line = known ? 'No checks from its PC this week' : 'No room PC yet';
+      else if (res.result === 'Fault') line = res.bad.length ? res.bad.join('  \u00b7  ') : 'Marked as a fault';
+      else line = res.hand ? (res.result === 'Fixed' ? 'Fixed, marked by hand' : 'Passed, marked by hand')
+        : res.result === 'Fixed' ? 'All good now. Fixed this week: ' + res.fixed.join(', ').toLowerCase()
+        : (res.items ? 'All ' + res.items.length + ' checks passed' : 'All checks passed') + (past ? '  \u00b7  used on ' + uses + ' of ' + plural(past, 'day') : '');
+      var ln = el('span', 'line' + (res && !good ? ' bad' : ''), line);
+      ln.title = line;
+      head.appendChild(ln);
 
-      var ul = el('ul', 'checks');
-      CHECKS.forEach(function (ck) {
-        var li = el('li');
-        var id = 'c_' + ROOMS.indexOf(room) + '_' + ck[0];
-        var box2 = el('input');
-        box2.type = 'checkbox';
-        box2.id = id;
-        box2.checked = !!x.checks[ck[0]];
-        var label = el('label', '', ck[1]);
-        label.htmlFor = id;
-        var auto = ck[0] === 'owls' && live ? owlCheck(room) : null;
-        var pcAuto = pcCheck(room, ck[0], week);
-        if (auto) {
-          box2.disabled = true;
-          var tag = el('span', 'auto' + (auto.ok ? '' : ' bad'), auto.ok ? 'from the Nest' : auto.why);
-          label.appendChild(tag);
-        } else if (pcAuto) {
-          box2.disabled = true;
-          var tag2 = el('span', 'auto pc' + (pcAuto.ok ? '' : ' bad'), pcAuto.ok ? 'from the room PC' : pcAuto.why);
-          tag2.title = pcAuto.detail;
-          label.appendChild(tag2);
-        } else {
-          box2.addEventListener('change', function () {
-            x.checks[ck[0]] = box2.checked;
-            saveStore();
-            renderReport();
-          });
+      if (rep) {
+        var days = el('span', 'days');
+        weekDates(week).forEach(function (d, i) {
+          var st = dayStatus(room, d);
+          if (i > 4 && !st.used) return;  // weekends only if the room was used
+          var c = el('i', st.cls, 'MTWTFSS'.charAt(i));
+          c.title = longDate(d) + ': ' + (st.cls === 'future' ? 'to come' : st.title || st.text);
+          days.appendChild(c);
+        });
+        head.appendChild(days);
+      }
+      head.insertAdjacentHTML('beforeend', CHEV);
+      head.addEventListener('click', function () {
+        openRooms[room] = !openRooms[room];
+        row.classList.toggle('open', openRooms[room]);
+        head.setAttribute('aria-expanded', openRooms[room] ? 'true' : 'false');
+      });
+      row.appendChild(head);
+
+      var body = el('div', 'rr-body'), inner = el('div', 'rr-in'), pad = el('div', 'rr-pad');
+      if (res && res.items) {
+        var ul = el('ul', 'auto-list');
+        res.items.forEach(function (i) {
+          var li = el('li', i.ok ? '' : 'bad'), t = el('div', '', i.label);
+          li.appendChild(el('span', 't', i.ok ? '\u2713' : '\u2717'));
+          if (i.detail) t.appendChild(el('small', '', i.detail));
+          li.appendChild(t);
+          ul.appendChild(li);
+        });
+        pad.appendChild(ul);
+        pad.appendChild(el('div', 'rr-sub', 'From ' + res.pc + ', ' + (res.date === iso(new Date()) ? 'today' : longDate(res.date)) + ' at ' + res.time +
+          ', and the Nest. Checks itself every 15 minutes.'));
+      } else if (!res || res.hand) {
+        pad.appendChild(el('div', 'rr-sub', known ? known.pc + ' last reported on ' + longDate(known.date) + '.'
+          : 'Install the room check on this room\u2019s PC and it fills itself in. Until then you can mark it by hand:'));
+        var seg = el('div', 'eye');
+        RESULTS.forEach(function (r) {
+          var b = el('button', (x.result === r ? 'on' : '') + (r === 'Fault' ? ' fault' : ''), r);
+          b.setAttribute('data-f', r + index);
+          b.setAttribute('aria-pressed', x.result === r ? 'true' : 'false');
+          b.addEventListener('click', function () { x.result = x.result === r ? '' : r; saveStore(); renderReport(); });
+          seg.appendChild(b);
+        });
+        if (live && !known) {
+          var set = el('button', '', 'Set up its PC\u2026');
+          set.addEventListener('click', setupRooms);
+          seg.appendChild(set);
         }
-        li.appendChild(box2);
-        li.appendChild(label);
-        ul.appendChild(li);
+        pad.appendChild(seg);
+      }
+      pad.appendChild(el('div', 'rr-sub', 'Optional: things only a person can see'));
+      var eye = el('div', 'eye');
+      EYE_CHECKS.forEach(function (k) {
+        var on = !!x.checks[k[0]], b = el('button', on ? 'on' : '', (on ? '\u2713 ' : '') + k[1]);
+        b.setAttribute('data-f', k[0] + index);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.addEventListener('click', function () { if (on) delete x.checks[k[0]]; else x.checks[k[0]] = true; saveStore(); renderReport(); });
+        eye.appendChild(b);
       });
-      card.appendChild(ul);
-
-      var pick = el('div', 'owlpick');
-      pick.appendChild(document.createTextNode('Owls in this room:'));
-      var mine = store.roomOwls[room] || [];
-      var names = (state.devices || []).map(function (d) { return d.name; });
-      mine.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
-      if (!names.length) pick.appendChild(document.createTextNode(' (shown once the Owls are checked)'));
-      names.forEach(function (n) {
-        var on = mine.indexOf(n) >= 0, d = findDevice(n);
-        var chipB = el('button', 'owlchip' + (on ? ' on' : '') + (on && (!d || !d.online) ? ' down' : ''), n);
-        chipB.title = on ? 'In this room. Click to remove.' : 'Click if this Owl is in ' + room;
-        chipB.addEventListener('click', function () {
-          var list = store.roomOwls[room] = (store.roomOwls[room] || []).slice();
-          var i = list.indexOf(n);
-          if (i >= 0) list.splice(i, 1); else list.push(n);
-          saveStore();
-          renderReport();
-        });
-        pick.appendChild(chipB);
-      });
-      card.appendChild(pick);
-
+      pad.appendChild(eye);
       var notes = el('textarea');
-      notes.placeholder = 'Faults found / fixed';
+      notes.placeholder = 'Add a note to the report';
       notes.value = x.notes || '';
-      notes.setAttribute('data-room', room);
+      notes.setAttribute('aria-label', 'Note about ' + short(room));
       notes.addEventListener('input', function () { x.notes = notes.value; saveStore(); });
-      notes.addEventListener('blur', function () { renderReport(); });
-      card.appendChild(notes);
-      box.appendChild(card);
+      notes.addEventListener('blur', function () { setTimeout(renderReport, 0); });
+      pad.appendChild(notes);
+      inner.appendChild(pad);
+      body.appendChild(inner);
+      row.appendChild(body);
+      box.appendChild(row);
     });
-    if (changed) saveStore();  // keep the ticks the room PCs and the Nest filled in
+    var again = focused && box.querySelector('[data-f="' + focused + '"]');
+    if (again) again.focus({ preventScroll: true });
   }
+  function setupRooms() { send('setup:' + ROOMS.join('\n')); }
 
   function openReport() {
     page = 'report';
@@ -1755,14 +2066,24 @@
   }
   function closeReport() {
     page = 'devices';
+    closeDrawer();
     render();
+  }
+  function moveWeek(n) {
+    if (n > 0 && isThisWeek()) return;
+    week = addWeeks(week, n);
+    var s = $('reportPage').querySelector('.r-scroll');
+    s.classList.remove('week-prev', 'week-next');
+    void s.offsetWidth;  // so the movement plays again
+    s.classList.add(n < 0 ? 'week-prev' : 'week-next');
+    renderReport();
   }
 
   // A standalone, printable report page built from the same data. Built with DOM
   // calls, so everything from the Nest is escaped; it holds no scripts.
   function buildReportHtml() {
     var doc = document.implementation.createHTMLDocument('NYMR Owl report');
-    var c = counts(), all = state.devices || [], wd = weekData(week), h = healthSummary(week);
+    var live = isThisWeek(), all = weekDevices(week), c = counts(all), wd = weekData(week), h = healthSummary(week);
     function E(tag, cls, text, parent) {
       var e = doc.createElement(tag);
       if (cls) e.className = cls;
@@ -1782,12 +2103,12 @@
     E('span', 'logo', 'NYMR', brand);
     E('span', 'tag', 'Owl Manager', brand);
     E('h1', '', 'Meeting Owls weekly report', top);
-    E('div', 'meta', 'Week commencing ' + longDate(week) + '  \u00b7  Owls checked in the Owl Labs Nest ' + (state.lastChecked || 'not yet'), top);
+    E('div', 'meta', 'Week commencing ' + longDate(week) + (live ? '  \u00b7  Owls checked in the Owl Labs Nest ' + (state.lastChecked || 'not yet') : ''), top);
 
     var s1 = E('section', '', null, b);
     E('h2', '', 'Owl status', s1);
     var issues = c.offline + c.updates;
-    E('div', 'verdict ' + (issues ? 'bad' : 'ok'), issues ? 'Needs attention: ' + issues + ' issue' + (issues === 1 ? '' : 's') : 'All OK: every Owl is online and up to date', s1);
+    E('div', 'verdict ' + (issues || !all.length ? 'bad' : 'ok'), !all.length ? 'The Owls weren\u2019t recorded this week' : issues ? 'Needs attention: ' + issues + ' issue' + (issues === 1 ? '' : 's') : 'All OK: every Owl is online and up to date', s1);
     var tiles = E('div', 'tiles', null, s1);
     [[c.total, 'Owls'], [c.online, 'Online'], [c.offline, 'Offline'], [c.updates, 'Updates waiting']].forEach(function (t, i) {
       var tile = E('div', 'tile' + (i === 2 && t[0] ? ' red' : '') + (i === 3 && t[0] ? ' amber' : ''), null, tiles);
@@ -1804,7 +2125,7 @@
     }
     var t = E('table', 'devices', null, s1);
     var hr = E('tr', '', null, E('thead', '', null, t));
-    ['Owl', 'Status', 'Location', 'Type', 'Software', 'Serial'].concat(state.admin ? ['IP address'] : [])
+    ['Owl', 'Status', 'Location', 'Type', 'Software', 'Serial'].concat(state.admin && live ? ['IP address'] : [])
       .forEach(function (x) { E('th', '', x, hr); });
     var tb = E('tbody', '', null, t);
     all.forEach(function (d) {
@@ -1815,7 +2136,7 @@
       E('td', '', d.type, tr);
       E('td', '', d.software + (d.update ? '  \u2022 update waiting' : ''), tr);
       E('td', '', d.serial, tr);
-      if (state.admin) E('td', '', d.ip, tr);
+      if (state.admin && live) E('td', '', d.ip, tr);
     });
 
     var s2 = E('section', '', null, b);
@@ -1829,7 +2150,7 @@
     var rr = E('tr', 'result', null, hb);
     E('td', 'b', 'Result', rr);
     ROOMS.forEach(function (r) {
-      var res = wd.rooms[r].result;
+      var rr0 = roomResult(r, week), res = rr0 ? rr0.result : '';
       E('span', 'pill ' + (res ? res.toLowerCase() : 'none'), res || 'Not checked', E('td', 'c', null, rr));
     });
     CHECKS.forEach(function (ck) {
@@ -1838,8 +2159,10 @@
       ROOMS.forEach(function (r) {
         var x = wd.rooms[r];
         var td = E('td', 'c', null, tr);
-        if (!x.result && !Object.keys(x.checks).some(function (k) { return x.checks[k]; })) { E('span', 'dash', '\u2013', td); return; }
-        E('span', x.checks[ck[0]] ? 'yes' : 'no', x.checks[ck[0]] ? '\u2713' : '\u2717', td);
+        var pcr = pcCheck(r, ck[0], week), v = pcr ? pcr.ok : x.checks[ck[0]];
+        // A dash means nobody and nothing checked it, which isn't the same as a fault.
+        if (v === undefined || (v === false && EYE_CHECKS.some(function (k) { return k[0] === ck[0]; }))) { E('span', 'dash', '\u2013', td); return; }
+        E('span', v ? 'yes' : 'no', v ? '\u2713' : '\u2717', td);
       });
     });
     var or = E('tr', '', null, hb);
@@ -1847,7 +2170,10 @@
     ROOMS.forEach(function (r) { E('td', 'c small', (store.roomOwls[r] || []).join(', ') || '\u2013', or); });
     var nr = E('tr', '', null, hb);
     E('td', '', 'Faults found / fixed', nr);
-    ROOMS.forEach(function (r) { E('td', 'small', wd.rooms[r].notes || '', nr); });
+    ROOMS.forEach(function (r) {
+      var res = roomResult(r, week) || { bad: [], fixed: [] };
+      E('td', 'small', res.bad.concat(res.fixed.map(function (f) { return 'Fixed: ' + f; }), wd.rooms[r].notes ? [wd.rooms[r].notes] : []).join('. '), nr);
+    });
 
     // Room use, day by day, from the room PCs.
     if (ROOMS.some(function (r) { return roomReports[r]; })) {
@@ -1878,8 +2204,8 @@
     }
 
     var s3 = E('section', '', null, b);
-    E('h2', '', 'Friday update to Chris', s3);
-    E('div', 'friday', fridayText(), s3);
+    E('h2', '', 'Report text', s3);
+    E('div', 'friday', reportText(), s3);
 
     E('footer', '', 'Produced by NYMR Owl Manager from the Owl Labs Nest and the weekly room health check.', b);
     return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
@@ -1928,6 +2254,7 @@
     state = s;
     if (state.view !== 'manager') page = 'devices';
     if (s.devices && s.devices.length) noteUpdateChanges(hadList ? before : null, s.devices);
+    recordWeek();
     runOvernight();
     render();
     showNextUpdateAsk();
@@ -2015,7 +2342,59 @@
   }
 
   // ---------- Owl Manager's own updates (from GitHub) ----------
-  var APP_BUSY = ['starting', 'downloading', 'ready', 'installing'];
+  var APP_BUSY = ['starting', 'downloading', 'ready', 'applying', 'installing'];
+  // The progress screen. The bar glides towards the updater's own percentage, and each line of
+  // text stays long enough to read, even when the steps go by quickly.
+  var inst = { shown: 0, target: 0, says: [], timer: null, frame: 0 };
+  function instStep() {
+    inst.frame = 0;
+    var gap = inst.target - inst.shown;
+    inst.shown = Math.abs(gap) < 0.2 ? inst.target : inst.shown + gap * 0.07;
+    $('instFill').style.width = inst.shown + '%';
+    $('instPct').textContent = Math.round(inst.shown) + '%';
+    $('instTrack').setAttribute('aria-valuenow', Math.round(inst.shown));
+    if (inst.shown !== inst.target) inst.frame = requestAnimationFrame(instStep);
+  }
+  function instSayNext() {
+    inst.timer = null;
+    if (!inst.says.length) return;
+    var s = $('instSay');
+    s.textContent = '';
+    s.appendChild(el('span', 'say', inst.says.shift()));
+    inst.timer = setTimeout(instSayNext, 420);
+  }
+  function renderInstalling(au, busy) {
+    var box = $('installing');
+    if (!busy) { box.hidden = true; return; }
+    if (box.hidden) {
+      inst.shown = inst.target = 0;
+      inst.says = [];
+      inst.last = '';
+      box.hidden = false;
+      $('appScrim').hidden = true;
+    }
+    $('instFrom').textContent = 'Version ' + state.version + (au.latest ? '  \u2192  ' + au.latest : '');
+    var at = APP_BUSY.indexOf(au.phase);  // 0-1 download, 2 check, 3 install, 4 reopen
+    var pct = au.percent >= 0 ? au.percent : [2, 30, 64, 80, 98][at];
+    inst.target = Math.max(inst.target, Math.min(100, pct));
+    if (!inst.frame) inst.frame = requestAnimationFrame(instStep);
+    var say = au.message || '';
+    if (say && say !== inst.last) {
+      // A download's running total replaces the last one; a new step waits its turn.
+      if (inst.last && say.split(':')[0] === inst.last.split(':')[0]) {
+        if (inst.says.length) inst.says[inst.says.length - 1] = say;
+        else $('instSay').textContent = say;
+      } else {
+        inst.says.push(say);
+        if (!inst.timer) instSayNext();
+      }
+      inst.last = say;
+    }
+    var stage = Math.max(0, at - 1);
+    Array.prototype.forEach.call($('instStages').children, function (li, i) {
+      li.className = i < stage ? 'ok' : i === stage ? 'on' : '';
+    });
+  }
   function showAppAsk() {
     var au = state.appUpdate || {};
     if (!au.latest) return;
@@ -2040,7 +2419,9 @@
   function renderAppUpdate() {
     var au = state.appUpdate || {};
     var busy = APP_BUSY.indexOf(au.phase) >= 0;
-    var show = !!(au.latest || au.phase === 'failed' || au.phase === 'current');
+    renderInstalling(au, busy);
+    document.body.classList.toggle('is-installing', busy);
+    var show = !busy && !!(au.latest || au.phase === 'failed' || au.phase === 'current');
     $('appBox').hidden = !show;
     if (show) {
       $('appBox').className = 'upd appupd' + (au.phase === 'failed' ? ' failed' : au.phase === 'current' ? ' done' : '');
@@ -2074,7 +2455,7 @@
     $('devicesPage').hidden = page !== 'devices';
     $('reportPage').hidden = page !== 'report';
     $('keys').textContent = page === 'report'
-      ? 'Answers save as you go \u00b7 F5 refresh \u00b7 Ctrl+P print \u00b7 Esc back'
+      ? 'F5 refresh \u00b7 Ctrl+P print \u00b7 Esc back'
       : 'Click an Owl for details \u00b7 F5 refresh \u00b7 Ctrl+F search';
     if (state.view === 'manager') {
       if (page === 'report') renderReport(); else renderManager();
@@ -2137,9 +2518,16 @@
     send('refresh');
   });
   $('reportBack').addEventListener('click', closeReport);
-  $('weekPrev').addEventListener('click', function () { week = addWeeks(week, -1); renderReport(); });
-  $('setupRooms').addEventListener('click', function () { send('setup:' + ROOMS.join('\n')); });
-  $('weekNext').addEventListener('click', function () { if (!isThisWeek()) { week = addWeeks(week, 1); renderReport(); } });
+  $('weekPrev').addEventListener('click', function () { moveWeek(-1); });
+  $('weekNext').addEventListener('click', function () { moveWeek(1); });
+  $('setupRooms').addEventListener('click', setupRooms);
+  $('updateAll').addEventListener('click', function () {
+    var names = (state.devices || []).filter(function (d) {
+      return d.update && !tonight(d.name) && !isActive(updateFor(d.name)) && canOvernight(d.name);
+    }).map(function (d) { return d.name; });
+    names.forEach(scheduleTonight);
+    if (names.length > 1) toast(names.length + ' Owls will update overnight');
+  });
   $('friday').addEventListener('input', function () {
     weekData(week).draft = this.value;
     $('resetFriday').hidden = false;
@@ -2148,10 +2536,16 @@
   $('resetFriday').addEventListener('click', function () {
     weekData(week).draft = null;
     saveStore();
-    $('friday').value = fridayText();
+    $('friday').value = reportText();
     $('resetFriday').hidden = true;
   });
-  $('copyFriday').addEventListener('click', function () { copy(fridayText().replace(/\n/g, '\r\n'), 'Friday update'); });
+  var copiedTimer = null;
+  $('copyFriday').addEventListener('click', function () {
+    copy(reportText().replace(/\n/g, '\r\n'), 'Report text');
+    $('copyFriday').textContent = '\u2713 Copied';
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(function () { $('copyFriday').textContent = 'Copy'; }, 1800);
+  });
   $('printReport').addEventListener('click', printReport);
   $('saveReport').addEventListener('click', function () {
     send('savereport:' + buildReportHtml());
@@ -2172,6 +2566,7 @@
   });
   $('search').addEventListener('input', function () { query = this.value.trim(); renderManager(); });
   Array.prototype.forEach.call($('headRow').children, function (th) {
+    th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); th.click(); } });
     th.addEventListener('click', function () {
       var key = th.getAttribute('data-key');
       if (sortKey !== key) { sortKey = key; sortDir = 1; }
@@ -2181,10 +2576,11 @@
     });
   });
   document.addEventListener('keydown', function (e) {
-    if (state.view !== 'manager') return;
+    if (state.view !== 'manager' || !$('installing').hidden) return;
     if (e.key === 'F5') { e.preventDefault(); send('refresh'); }
     else if (page === 'report') {
-      if (e.key === 'Escape' && !e.target.closest('textarea')) closeReport();
+      if (e.key === 'Escape' && openName) closeDrawer();
+      else if (e.key === 'Escape' && !e.target.closest('textarea')) closeReport();
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); printReport(); }
     }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
@@ -2201,10 +2597,11 @@
   function loadHealth(text) {
     try {
       var s = JSON.parse(text || '{}');
-      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks, overnight: s.overnight || {} };
+      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks, overnight: s.overnight || {}, noAuto: s.noAuto || {} };
       healthLoaded = true;
     } catch (err) { /* keep an empty log rather than lose the screen, and don't save over it */ }
     runOvernight();
+    recordWeek();
     render();
   }
 
@@ -2221,6 +2618,8 @@
         loadLive(e.data);
       } else if (e.data.type === 'toast') {
         toast(String(e.data.text || ''));
+      } else if (e.data.type === 'autosaved') {
+        autoSaved(e.data);
       }
     });
   }

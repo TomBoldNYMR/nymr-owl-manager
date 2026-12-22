@@ -12,6 +12,7 @@
 #include <bcrypt.h>
 #include <winhttp.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,9 @@ inline std::wstring Widen(const std::string& s) {
 }
 
 // Downloads a URL over HTTPS (following GitHub's redirects to its file servers).
-inline bool HttpGet(const std::wstring& url, std::string& body, std::wstring& error, size_t maxBytes = 64 * 1024 * 1024) {
+// progress(bytes so far, total) is called as it goes; total is 0 if the server doesn't say.
+inline bool HttpGet(const std::wstring& url, std::string& body, std::wstring& error, size_t maxBytes = 64 * 1024 * 1024,
+                    const std::function<void(size_t, size_t)>& progress = {}) {
   body.clear();
   URL_COMPONENTS u = {sizeof(u)};
   wchar_t host[256] = {}, path[2048] = {};
@@ -82,6 +85,11 @@ inline bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
                             &status, &size, WINHTTP_NO_HEADER_INDEX)) {
       if (status == 200) {
         ok = true;
+        DWORD total = 0, totalSize = sizeof(total);
+        if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                                 &total, &totalSize, WINHTTP_NO_HEADER_INDEX)) {
+          total = 0;
+        }
         for (;;) {
           DWORD avail = 0;
           if (!WinHttpQueryDataAvailable(request, &avail)) {
@@ -102,6 +110,7 @@ inline bool HttpGet(const std::wstring& url, std::string& body, std::wstring& er
             break;
           }
           body.resize(at + read);
+          if (progress) progress(body.size(), total);
         }
         if (!ok && error.empty()) error = L"the download stopped part way";
       } else {
