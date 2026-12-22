@@ -71,7 +71,7 @@ target_include_directories(OwlSetupStub PRIVATE
   "${webview2_SOURCE_DIR}/build/native/include")
 target_link_libraries(OwlSetupStub PRIVATE
   "${webview2_SOURCE_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib"
-  ole32 oleaut32 shell32 user32 gdi32 advapi32 version uuid bcrypt winhttp taskschd wtsapi32 userenv)
+  ole32 oleaut32 shell32 user32 gdi32 advapi32 comctl32 version uuid bcrypt winhttp taskschd wtsapi32 userenv)
 target_compile_definitions(OwlSetupStub PRIVATE UNICODE _UNICODE NOMINMAX)
 if(MSVC)
   target_compile_options(OwlSetupStub PRIVATE /W4 /EHsc /utf-8)

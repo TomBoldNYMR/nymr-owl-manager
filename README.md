@@ -95,13 +95,17 @@ has an older version. Close Owl Manager first; Owl Setup tells you if it's open.
 opens Owl Setup's remove screen. It lists what's removed and what's kept, and asks before it
 removes anything. Everyone's reports in `Documents\Owl Reports` are kept.
 
+**If its styled screen can't start** (for example, Microsoft Edge has a problem on that PC), Owl
+Setup carries on with plain Windows boxes that do the same job. To go straight to those, run
+`OwlSetup.exe --plain`.
+
 **Room PCs send to one Owl Manager:** the PC that made their Owl Setup. Owl Manager on another
 PC sees the Owls in the Nest, but not the room checks.
 
 ## Versions
 
 Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
-(now **1.5.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+(now **1.5.1**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
 Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
 check update that's the same version or newer than theirs.
 
