@@ -20,6 +20,9 @@
 // and opens it again for whoever had it open. No window is shown; progress
 // goes to <install folder>\update\status.txt for Owl Manager to show.
 //
+// If the styled screen can't start (it needs Microsoft Edge's WebView2), the same install and
+// removal run from plain Windows boxes instead; --plain goes straight to those.
+//
 // The programs it installs are resources inside it, added after the build by owlpack
 // (pack.cpp) and, for Owl Setups made by Owl Manager, by Owl Manager itself:
 //   201 RCDATA  OwlManager.exe        202 RCDATA  OwlRoomCheck.exe
@@ -27,6 +30,7 @@
 
 #include <windows.h>
 #include <windowsx.h>
+#include <commctrl.h>
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -40,12 +44,15 @@
 #include <wtsapi32.h>
 #include <wrl.h>
 
+#include <filesystem>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "WebView2.h"
+#include "WebView2EnvironmentOptions.h"
 #include "github.h"
 #include "version.h"
 
@@ -63,13 +70,26 @@ const wchar_t kArpHost[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Unins
 const wchar_t kFirewallRule[] = L"NYMR Owl Manager (room PC checks)";
 const int kRoomPort = 48620;
 const WORD kResManager = 201, kResRoomCheck = 202, kResConfig = 300, kResHtml = 101;
-const UINT WM_APP_POST = WM_APP + 1;
+const UINT WM_APP_POST = WM_APP + 1, WM_APP_PLAIN = WM_APP + 2;
+const UINT_PTR kScreenTimer = 1;
+const UINT kScreenWaitMs = 20000;  // the styled screen gets this long to appear
 
 HWND g_main = nullptr;
 ComPtr<ICoreWebView2Controller> g_controller;
 ComPtr<ICoreWebView2> g_web;
 std::wstring g_mode = L"install";  // install, remove-manager, remove-host
 bool g_busy = false;
+bool g_screenReady = false;     // the styled screen is up
+bool g_plain = false;           // using plain Windows boxes instead
+std::wstring g_webDataFolder;   // this run's own folder for the styled screen
+
+// What the work is doing, for the plain boxes.
+struct PlainState {
+  std::mutex lock;
+  std::wstring step, log, title, message;
+  bool done = false, ok = false, open = false;
+};
+PlainState g_state;
 
 struct Config {
   std::wstring manager, key, updateKey;
@@ -285,9 +305,32 @@ bool IsRunning(const std::wstring& exePath) {
 void Post(const std::wstring& json) {
   PostMessageW(g_main, WM_APP_POST, 0, reinterpret_cast<LPARAM>(new std::wstring(json)));
 }
-void Step(const std::wstring& text) { Post(L"{\"type\":\"step\",\"text\":" + Json(text) + L"}"); }
-void Log(const std::wstring& text) { Post(L"{\"type\":\"log\",\"text\":" + Json(text) + L"}"); }
+void Step(const std::wstring& text) {
+  if (g_plain) {
+    std::lock_guard<std::mutex> hold(g_state.lock);
+    g_state.step = text;
+    return;
+  }
+  Post(L"{\"type\":\"step\",\"text\":" + Json(text) + L"}");
+}
+void Log(const std::wstring& text) {
+  if (g_plain) {
+    std::lock_guard<std::mutex> hold(g_state.lock);
+    g_state.log += text + L"\n";
+    return;
+  }
+  Post(L"{\"type\":\"log\",\"text\":" + Json(text) + L"}");
+}
 void Done(bool ok, const std::wstring& title, const std::wstring& message, bool open = false) {
+  if (g_plain) {
+    std::lock_guard<std::mutex> hold(g_state.lock);
+    g_state.title = title;
+    g_state.message = message;
+    g_state.ok = ok;
+    g_state.open = open;
+    g_state.done = true;
+    return;
+  }
   Post(L"{\"type\":\"done\",\"ok\":" + std::wstring(ok ? L"true" : L"false") + L",\"open\":" + (open ? L"true" : L"false") +
        L",\"title\":" + Json(title) + L",\"message\":" + Json(message) + L"}");
 }
@@ -948,21 +991,171 @@ void RunWork(std::wstring cmd) {
   }).detach();
 }
 
+void OpenManager() {
+  const std::wstring exe = ManagerDir() + L"\\OwlManager.exe";
+  if (!OpenAsDesktopUser(exe)) ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 void OnCommand(const std::wstring& cmd) {
+  if (g_plain) return;
   if (cmd == L"ready") {
+    g_screenReady = true;
+    KillTimer(g_main, kScreenTimer);
     SendInit();
   } else if (cmd == L"close") {
     if (!g_busy) PostMessageW(g_main, WM_CLOSE, 0, 0);
   } else if (cmd == L"min") {
     ShowWindow(g_main, SW_MINIMIZE);
   } else if (cmd == L"open") {
-    const std::wstring exe = ManagerDir() + L"\\OwlManager.exe";
-    if (!OpenAsDesktopUser(exe)) ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    OpenManager();
     PostMessageW(g_main, WM_CLOSE, 0, 0);
   } else if (!g_busy && (cmd.rfind(L"install:", 0) == 0 || cmd.rfind(L"remove:", 0) == 0)) {
     g_busy = true;
     RunWork(cmd);
   }
+}
+
+// ---------------------------------------------------------------- plain Windows boxes
+// The same choices and work without the styled screen.
+
+// Shows a box and returns the button pressed (IDCANCEL if closed). radio gets the choice made.
+int Box(const std::wstring& title, const std::wstring& text, const std::vector<TASKDIALOG_BUTTON>& buttons, bool links,
+        const std::vector<TASKDIALOG_BUTTON>& radios = {}, int* radio = nullptr, PCWSTR icon = nullptr,
+        const std::wstring& more = L"", bool shield = false) {
+  TASKDIALOGCONFIG c = {sizeof(c)};
+  c.hInstance = GetModuleHandleW(nullptr);
+  c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT | (links ? TDF_USE_COMMAND_LINKS : 0);
+  c.dwCommonButtons = shield ? TDCBF_CANCEL_BUTTON : 0;
+  c.pszWindowTitle = kTitle;
+  if (icon) {
+    c.pszMainIcon = icon;
+  } else {
+    c.pszMainIcon = MAKEINTRESOURCEW(1);
+  }
+  c.pszMainInstruction = title.c_str();
+  c.pszContent = text.c_str();
+  c.pButtons = buttons.data();
+  c.cButtons = static_cast<UINT>(buttons.size());
+  c.pRadioButtons = radios.data();
+  c.cRadioButtons = static_cast<UINT>(radios.size());
+  if (!more.empty()) {
+    c.pszExpandedInformation = more.c_str();
+    c.pszCollapsedControlText = L"Show details";
+    c.pszExpandedControlText = L"Hide details";
+  }
+  int pressed = IDCANCEL;
+  if (FAILED(TaskDialogIndirect(&c, &pressed, radio, nullptr))) return IDCANCEL;
+  return pressed;
+}
+
+const int kFinished = 900;
+
+// While the work runs: keeps the text current, and closes the box when it's finished.
+HRESULT CALLBACK WorkBox(HWND box, UINT msg, WPARAM wParam, LPARAM, LONG_PTR) {
+  if (msg == TDN_CREATED) {
+    SendMessageW(box, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
+    SendMessageW(box, TDM_ENABLE_BUTTON, kFinished, FALSE);
+  } else if (msg == TDN_TIMER) {
+    std::wstring step;
+    bool done;
+    {
+      std::lock_guard<std::mutex> hold(g_state.lock);
+      step = g_state.step;
+      done = g_state.done;
+    }
+    SendMessageW(box, TDM_UPDATE_ELEMENT_TEXT, TDE_CONTENT, reinterpret_cast<LPARAM>(step.c_str()));
+    if (done) {
+      SendMessageW(box, TDM_ENABLE_BUTTON, kFinished, TRUE);
+      SendMessageW(box, TDM_CLICK_BUTTON, kFinished, 0);
+    }
+  } else if (msg == TDN_BUTTON_CLICKED) {
+    std::lock_guard<std::mutex> hold(g_state.lock);
+    return g_state.done && wParam == kFinished ? S_OK : S_FALSE;  // never stop half way through
+  }
+  return S_OK;
+}
+
+void PlainWork(const std::wstring& cmd, const std::wstring& title) {
+  {
+    std::lock_guard<std::mutex> hold(g_state.lock);
+    g_state.step = L"Starting";
+    g_state.log.clear();
+    g_state.done = g_state.ok = g_state.open = false;
+  }
+  g_busy = true;
+  RunWork(cmd);
+  const TASKDIALOG_BUTTON finish = {kFinished, L"Please wait"};
+  TASKDIALOGCONFIG c = {sizeof(c)};
+  c.hInstance = GetModuleHandleW(nullptr);
+  c.dwFlags = TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_CALLBACK_TIMER;
+  c.pszWindowTitle = kTitle;
+  c.pszMainIcon = MAKEINTRESOURCEW(1);
+  c.pszMainInstruction = title.c_str();
+  c.pszContent = L"Starting";
+  c.pButtons = &finish;
+  c.cButtons = 1;
+  c.cxWidth = 260;
+  c.pfCallback = WorkBox;
+  TaskDialogIndirect(&c, nullptr, nullptr, nullptr);
+  for (;;) {  // only if that box couldn't be shown: the work must still finish
+    {
+      std::lock_guard<std::mutex> hold(g_state.lock);
+      if (g_state.done) break;
+    }
+    Sleep(100);
+  }
+  std::vector<TASKDIALOG_BUTTON> buttons;
+  if (g_state.open) buttons.push_back({101, L"Open Owl Manager"});
+  buttons.push_back({102, L"Close"});
+  const int pressed = Box(g_state.title, g_state.message, buttons, false, {}, nullptr, g_state.ok ? nullptr : TD_ERROR_ICON, g_state.log);
+  if (pressed == 101) OpenManager();
+}
+
+void RunPlain() {
+  const BYTE* d = nullptr;
+  DWORD s = 0;
+  if (g_mode != L"install") {
+    const bool host = g_mode == L"remove-host";
+    const int pressed =
+        Box(host ? L"Remove the room check from this PC?" : L"Remove Owl Manager from this PC?",
+            host ? L"This PC stops checking its room and sending results to Owl Manager."
+                 : L"It's removed for everyone on this PC. Saved reports in each person's Documents\\Owl Reports folder are kept.",
+            {{201, L"Remove"}}, false, {}, nullptr, TD_WARNING_ICON, L"", true);
+    if (pressed == 201) PlainWork(host ? L"remove:host" : L"remove:manager", host ? L"Removing the room check" : L"Removing Owl Manager");
+    return;
+  }
+  if (!Resource(kResManager, d, s) || !Resource(kResRoomCheck, d, s)) {
+    Box(L"This Owl Setup is incomplete", L"Download OwlSetup.exe again and run the new copy.", {{102, L"Close"}}, false, {}, nullptr, TD_ERROR_ICON);
+    return;
+  }
+  std::vector<TASKDIALOG_BUTTON> choices;
+  if (g_hasCfg) choices.push_back({301, L"Host Owl\nThis PC is in a meeting room with an Owl. Installs the room check."});
+  choices.push_back({302, L"Manage Owls\nInstalls Owl Manager for everyone on this PC."});
+  const int what = Box(L"What is this PC for?",
+                       g_hasCfg ? L"Owl Setup " OWL_VERSION_WSTR
+                                : L"Owl Setup " OWL_VERSION_WSTR L". To set up a meeting-room PC, use the Owl Setup that Owl Manager makes: "
+                                  L"Weekly report > Set up room PCs.",
+                       choices, true, {}, nullptr, nullptr, L"", true);
+  if (what == 301) {
+    std::vector<TASKDIALOG_BUTTON> rooms;
+    for (size_t i = 0; i < g_cfg.rooms.size(); ++i) rooms.push_back({static_cast<int>(1000 + i), g_cfg.rooms[i].c_str()});
+    int room = 1000;
+    if (Box(L"Which room is this PC in?", L"It sends its checks to Owl Manager on " + g_cfg.manager + L".", {{401, L"Install"}}, false, rooms, &room,
+            nullptr, L"", true) == 401 &&
+        room >= 1000 && room < 1000 + static_cast<int>(g_cfg.rooms.size())) {
+      PlainWork(L"install:host:" + g_cfg.rooms[room - 1000], L"Setting up this PC as a Host Owl");
+    }
+  } else if (what == 302) {
+    PlainWork(Exists(DesktopLink()) ? L"install:manage:1" : L"install:manage:0", L"Installing Owl Manager");  // keeps a desktop shortcut
+  }
+}
+
+// Gives up on the styled screen and carries on with plain boxes.
+void UsePlain() {
+  if (g_plain || g_screenReady) return;
+  g_plain = true;
+  KillTimer(g_main, kScreenTimer);
+  PostMessageW(g_main, WM_APP_PLAIN, 0, 0);
 }
 
 // ---------------------------------------------------------------- window
@@ -982,24 +1175,47 @@ std::wstring LoadHtml() {
   return Resource(kResHtml, data, size) ? Widen(std::string(reinterpret_cast<const char*>(data), size)) : L"";
 }
 
-void CreateWebView() {
-  wchar_t tmp[MAX_PATH];
+// A new, empty folder for the styled screen each time, so nothing left by an earlier run (or
+// by another account) can get in its way. The temp folder's long name is used: Windows gives
+// the short one (ADMINI~1.NYM) for some administrator accounts.
+void MakeWebDataFolder() {
+  wchar_t tmp[MAX_PATH], full[MAX_PATH * 2];
   GetTempPathW(MAX_PATH, tmp);
-  const std::wstring dataFolder = std::wstring(tmp) + L"NYMR Owl Setup\\WebView";
+  const DWORD n = GetLongPathNameW(tmp, full, static_cast<DWORD>(std::size(full)));
+  std::wstring base = n && n < std::size(full) ? full : tmp;
+  if (!base.empty() && base.back() != L'\\') base += L'\\';
+  base += L"NYMR Owl Setup";
+  std::error_code ec;
+  for (std::filesystem::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
+    std::error_code skip;
+    if (it->path().filename().wstring().rfind(L"WebView", 0) == 0) std::filesystem::remove_all(it->path(), skip);
+  }
+  g_webDataFolder = base + L"\\WebView-" + std::to_wstring(GetCurrentProcessId());
+  SHCreateDirectoryExW(nullptr, g_webDataFolder.c_str(), nullptr);
+}
+
+void CreateWebView() {
+  MakeWebDataFolder();
+  // Edge otherwise restarts itself as the person signed in to Windows when an administrator
+  // runs it, and that person can't use the administrator's folder.
+  auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+  options->put_AdditionalBrowserArguments(L"--do-not-de-elevate");
   const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
-      nullptr, dataFolder.c_str(), nullptr,
+      nullptr, g_webDataFolder.c_str(), options.Get(),
       Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT r, ICoreWebView2Environment* env) -> HRESULT {
         if (FAILED(r) || !env) {
-          MessageBoxW(g_main, L"Owl Setup needs the Microsoft Edge WebView2 Runtime, which comes with Windows 10 and 11. "
-                              L"Install the \"Evergreen\" WebView2 Runtime from Microsoft, then run Owl Setup again.",
-                      kTitle, MB_ICONERROR);
-          PostMessageW(g_main, WM_CLOSE, 0, 0);
+          UsePlain();
           return S_OK;
         }
+        if (g_plain) return S_OK;
         return env->CreateCoreWebView2Controller(
             g_main, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([](HRESULT r2, ICoreWebView2Controller* c) -> HRESULT {
               if (FAILED(r2) || !c) {
-                PostMessageW(g_main, WM_CLOSE, 0, 0);
+                UsePlain();
+                return S_OK;
+              }
+              if (g_plain) {  // too late: the plain boxes are up
+                c->Close();
                 return S_OK;
               }
               g_controller = c;
@@ -1038,10 +1254,7 @@ void CreateWebView() {
               return S_OK;
             }).Get());
       }).Get());
-  if (FAILED(hr)) {
-    MessageBoxW(g_main, L"Owl Setup couldn't start the Microsoft Edge WebView2 Runtime.", kTitle, MB_ICONERROR);
-    PostMessageW(g_main, WM_CLOSE, 0, 0);
-  }
+  if (FAILED(hr)) UsePlain();
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -1049,7 +1262,21 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_CREATE:
       g_main = hwnd;
       SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
-      CreateWebView();
+      if (g_plain) {
+        PostMessageW(hwnd, WM_APP_PLAIN, 0, 0);
+      } else {
+        SetTimer(hwnd, kScreenTimer, kScreenWaitMs, nullptr);
+        CreateWebView();
+      }
+      return 0;
+    case WM_TIMER:
+      if (wParam == kScreenTimer) UsePlain();
+      return 0;
+    case WM_APP_PLAIN:
+      ShowWindow(hwnd, SW_HIDE);
+      RunPlain();
+      g_busy = false;
+      DestroyWindow(hwnd);
       return 0;
     case WM_NCCALCSIZE:  // no Windows title bar: the purple bar is the title bar
       if (wParam) {
@@ -1110,6 +1337,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
     if (i + 1 < argc && _wcsicmp(argv[i], L"--remove") == 0) {
       g_mode = _wcsicmp(argv[i + 1], L"host") == 0 ? L"remove-host" : L"remove-manager";
     }
+    if (_wcsicmp(argv[i], L"--plain") == 0) g_plain = true;
     if (_wcsicmp(argv[i], L"--self-update") == 0) selfUpdate = true;
     if (_wcsicmp(argv[i], L"--apply-update") == 0) applyUpdate = true;
   }
@@ -1152,7 +1380,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
                               work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2, w, h,
                               nullptr, nullptr, instance, nullptr);
   if (!hwnd) return 1;
-  ShowWindow(hwnd, showCmd);
+  if (!g_plain) ShowWindow(hwnd, showCmd);
   UpdateWindow(hwnd);
 
   MSG msg;
@@ -1160,7 +1388,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
-  if (once) CloseHandle(once);
-  CoUninitialize();
+  // Tidy up the screen's folder; Edge takes a moment to let go of it.
+  g_web.Reset();
+  g_controller.Reset();
+  for (int i = 0; i < 15 && !g_webDataFolder.empty(); ++i) {
+    std::error_code ec;
+    std::filesystem::remove_all(g_webDataFolder, ec);
+    if (!ec) break;
+    Sleep(200);
+  }
+  if (once) CloseHandle(once);  CoUninitialize();
   return static_cast<int>(msg.wParam);
 }
