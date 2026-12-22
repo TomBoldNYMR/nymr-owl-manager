@@ -249,8 +249,9 @@
   dd { display: flex; align-items: center; gap: 6px; word-break: break-word; }
   .copy { border: none; background: none; color: var(--purple); font-size: 13px; padding: 2px 6px; border-radius: 6px; margin-left: auto; flex: none; }
   .copy:hover { background: #ececfd; }
-  .drawer-actions { padding: 16px 22px 20px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .drawer-actions { padding: 16px 22px 20px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .drawer-actions .btn { justify-content: center; }
+  .drawer-actions .wide, .drawer-actions .small { grid-column: 1 / -1; }
   .small { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
   .dsec { display: flex; align-items: center; gap: 8px; margin: 22px 0 2px; font-size: 15.5px; font-weight: 700; }
   .dsec .btn { margin-left: auto; }
@@ -563,7 +564,9 @@
     </div>
     <div class="drawer-actions">
       <button class="btn amber" id="dUpdate">Update this Owl</button>
-      <button class="btn primary" id="dOpen">Open this Owl in the Nest</button>
+      <button class="btn" id="dTonight">Update tonight</button>
+      <button class="btn wide" id="dConnect">Connect with TeamViewer</button>
+      <button class="btn primary" id="dOpen" title="Open this Owl's page in the Nest">Open in Nest</button>
       <button class="btn" id="dCopy">Copy details</button>
       <div class="small" id="dUpdateNote">Update opens this Owl's page in the Nest with its Update button highlighted. You press it to start. The Owl restarts while it updates, so don't do it during a meeting.</div>
     </div>
@@ -599,6 +602,7 @@
       <div id="upWarn"></div>
       <div class="ask-actions">
         <button class="btn" id="upNo">Not now</button>
+        <button class="btn" id="upTonight">Update tonight</button>
         <button class="btn amber" id="upYes">Update now</button>
       </div>
     </div>
@@ -844,6 +848,10 @@
         var up = el('span', 'pill updating', 'Updating\u2026');
         up.title = upd.message;
         sw.appendChild(up);
+      } else if (d.update && tonight(d.name)) {
+        var tn = el('span', 'pill updating', 'Tonight');
+        tn.title = 'Updates overnight, when the room is free';
+        sw.appendChild(tn);
       } else if (d.update) { var w = el('span', 'warn', '!'); w.title = 'Software update available'; sw.appendChild(w); }
       tr.appendChild(sw);
       var room = roomOfOwl(d.name);
@@ -882,8 +890,29 @@
   }
   function renderUpdates() {
     var box = $('updBox'), list = state.updates || [];
-    box.hidden = !list.length;
+    var nights = Object.keys(store.overnight).sort();
+    box.hidden = !list.length && !nights.length;
     box.textContent = '';
+    nights.forEach(function (name) {
+      var e = store.overnight[name];
+      if (isActive(updateFor(name))) return;  // its own progress line is below
+      var row = el('div', 'upd' + (e.missed ? ' failed' : ''));
+      row.appendChild(el('div', 'who', name));
+      row.appendChild(el('div', 'msg', e.missed
+        ? 'Not updated overnight: ' + e.why + '.'
+        : 'Updates overnight, between ' + NIGHT_TEXT + ', once ' + short(roomOfOwl(name) || 'its room') +
+          ' is free. Leave this PC on and plugged in, with Owl Manager open. Locking the screen is fine.'));
+      if (e.missed && (findDevice(name) || {}).update && canOvernight(name)) {
+        var again = el('button', 'btn small-btn', 'Try again tonight');
+        again.addEventListener('click', function () { scheduleTonight(name); });
+        row.appendChild(again);
+      }
+      var c = el('button', 'btn small-btn', e.missed ? 'Dismiss' : 'Cancel');
+      c.style.marginLeft = '0';
+      c.addEventListener('click', function () { cancelTonight(name); });
+      row.appendChild(c);
+      box.appendChild(row);
+    });
     list.forEach(function (u) {
       var row = el('div', 'upd ' + (u.phase === 'done' ? 'done' : u.phase === 'failed' ? 'failed' : ''));
       row.appendChild(el('div', 'who', u.name));
@@ -904,6 +933,135 @@
       }
       box.appendChild(row);
     });
+  }
+
+  // ---------- overnight Owl updates ----------
+  // store.overnight[name] = { night: 'YYYY-MM-DD' (the evening it starts), why, missed }.
+  // Nobody is there to check the room at night, so an update only starts while the room's PC
+  // is reporting and says the Owl isn't in use. If it can't tell, it waits.
+  var NIGHT_START = 22, NIGHT_END = 5, NIGHT_TEXT = '22:00 and 05:00';
+  var QUIET_MINUTES = 30;  // the Owl must have been unused for this long
+  var NOT_RUNNING = 'Owl Manager wasn\u2019t open, or this PC was asleep';
+  var nightFired = {};     // name -> when its update was asked for (ms)
+  var nightSent = -1;
+
+  function clock() { return window.__now ? new Date(window.__now) : new Date(); }  // __now: design preview only
+  function tonight(name) { var e = store.overnight[name]; return e && !e.missed ? e : null; }
+  function canOvernight(name) { var r = roomOfOwl(name); return !!(r && latestEver(r)); }
+  function nightOf(now) {  // the evening the current or next night starts
+    return iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getHours() < NIGHT_END ? 1 : 0)));
+  }
+  function nightTime(night, addDays, hour) {
+    var p = night.split('-');
+    return new Date(+p[0], +p[1] - 1, +p[2] + addDays, hour);
+  }
+  function scheduleTonight(name) {
+    if (!canOvernight(name)) return;
+    store.overnight[name] = { night: nightOf(clock()), why: NOT_RUNNING, missed: false };
+    delete nightFired[name];
+    afterMeeting = afterMeeting.filter(function (n) { return n !== name; });
+    saveStore();
+    toast(name + ' will update overnight');
+    runOvernight();
+    render();
+  }
+  function cancelTonight(name) {
+    delete store.overnight[name];
+    delete nightFired[name];
+    saveStore();
+    reportOvernight();
+    render();
+  }
+  // Why an Owl's room can't be updated right now, or '' if its PC says the room is free.
+  function roomBlocker(room) {
+    var r = room && latestEver(room), now = clock();
+    if (!r) return 'its room has no room PC reporting';
+    var m = /^(\d\d):(\d\d)/.exec(String(r.time || ''));
+    var mins = now.getHours() * 60 + now.getMinutes();
+    if (r.date !== iso(now) || !m || !r.usage || !Array.isArray(r.usage.sessions) || mins - (+m[1] * 60 + +m[2]) > 20) {
+      return r.pc + ' wasn\u2019t reporting, so Owl Manager couldn\u2019t tell whether ' + short(room) + ' was free';
+    }
+    var busy = r.usage.sessions.some(function (s) {
+      if (!s) return false;
+      if (s.inUse) return true;
+      var e = /^(\d\d):(\d\d)/.exec(String(s.end || ''));
+      return !e || mins - (+e[1] * 60 + +e[2]) < QUIET_MINUTES;
+    });
+    return busy ? short(room) + ' was in use' : '';
+  }
+  // Tells the app how many updates are due or running, so it keeps this PC awake for them
+  // and warns before closing.
+  function reportOvernight() {
+    var n = Object.keys(store.overnight).filter(tonight).length + (state.updates || []).filter(isActive).length;
+    if (n !== nightSent) { nightSent = n; send('overnight:' + n); }
+  }
+  function runOvernight() {
+    if (!healthLoaded) return;
+    var now = clock(), changed = false, busy = (state.updates || []).some(isActive);
+    var justFired = function (name) { return nightFired[name] && Date.now() - nightFired[name] < 2 * 60 * 1000; };
+    busy = busy || Object.keys(nightFired).some(justFired);  // asked for, but not under way yet
+    var ready = state.view === 'manager' && (state.devices || []).length > 0;
+    Object.keys(store.overnight).sort().forEach(function (name) {
+      var e = tonight(name), d = findDevice(name);
+      if (!e) return;
+      if (isActive(updateFor(name)) || (ready && d && d.online && !d.update)) {  // under way, or nothing left to do
+        delete store.overnight[name];
+        delete nightFired[name];
+        changed = true;
+        return;
+      }
+      if (!ready) {
+        if (now >= nightTime(e.night, 0, NIGHT_START) && now < nightTime(e.night, 1, NIGHT_END) && state.view !== 'manager') {
+          e.why = 'Owl Manager was signed out, or showing the Nest';
+        }
+        return;  // saved and reported once the Owls are back on screen
+      }
+      if (now >= nightTime(e.night, 1, NIGHT_END)) {
+        e.missed = true;
+        changed = true;
+        send('flash');
+        return;
+      }
+      if (now < nightTime(e.night, 0, NIGHT_START)) return;
+      if (justFired(name)) return;
+      var why = !d ? 'it wasn\u2019t in the Nest\u2019s list' : !d.online ? 'it was offline' :
+        !d.update ? 'the Nest showed no update for it' : roomBlocker(roomOfOwl(name));
+      if (!why && busy) why = 'another Owl was still updating';  // one at a time
+      if (why) {
+        if (e.why !== why) { e.why = why; changed = true; }
+        return;
+      }
+      busy = true;
+      nightFired[name] = Date.now();
+      e.why = 'the update didn\u2019t start';
+      changed = true;
+      send('update:' + name);
+    });
+    if (changed) saveStore();
+    reportOvernight();
+    return changed;
+  }
+  setInterval(function () { if (runOvernight()) render(); }, 60 * 1000);
+
+  // ---------- one-click TeamViewer ----------
+  // The room PC's TeamViewer ID, from its latest check.
+  function teamViewerId(room) {
+    var r = room && latestEver(room);
+    if (!r) return '';
+    var live = (liveChecks[r.pc] || {}).teamviewer, saved = r.checks && r.checks.teamviewer;
+    var m = /\bID (\d{6,10})\b/.exec(String((live && live.detail) || (saved && saved.detail) || ''));
+    return m ? m[1] : '';
+  }
+  function renderConnect(name) {
+    var room = roomOfOwl(name), r = room && latestEver(room), id = teamViewerId(room), b = $('dConnect');
+    b.disabled = !id;
+    b.textContent = !id ? 'Connect with TeamViewer'
+      : 'Connect to ' + r.pc + (callInProgress(room) ? ' (meeting on)' : '') + ' with TeamViewer';
+    b.title = !room ? 'Choose the Owl\u2019s room first'
+      : !r ? short(room) + ' has no room PC reporting yet'
+      : !id ? r.pc + ' hasn\u2019t reported a TeamViewer ID'
+      : 'TeamViewer ID ' + id + '. TeamViewer asks for the password itself.' +
+        (callInProgress(room) ? ' A meeting is on: people in the room will see you connect.' : '');
   }
 
   // ---------- room PC checks in the details panel ----------
@@ -1107,6 +1265,16 @@
     up.textContent = call ? (waiting ? 'You\u2019ll be asked when the meeting ends' : 'Update when the meeting ends') : 'Update this Owl';
     up.disabled = !d.online || (call && waiting);
     up.title = d.online ? '' : 'This Owl is offline, so it can\u2019t update until it\u2019s back online.';
+    var tn = $('dTonight');
+    tn.hidden = up.hidden;
+    up.classList.toggle('wide', !!call);  // the meeting wording is longer
+    tn.classList.toggle('wide', !!call);
+    tn.textContent = tonight(d.name) ? 'Cancel tonight' : 'Update tonight';
+    tn.disabled = !tonight(d.name) && !canOvernight(d.name);
+    tn.title = tn.disabled
+      ? 'Needs this Owl\u2019s room PC to be set up and reporting, so Owl Manager can tell the room is free'
+      : 'Updates between ' + NIGHT_TEXT + ', once the room is free';
+    renderConnect(d.name);
     $('dUpdateNote').hidden = up.hidden;
     $('dUpdateNote').textContent = call
       ? 'A meeting is on in ' + roomOfOwl(d.name) + ' (' + (call.app || 'camera in use') + ' since ' + call.start +
@@ -1129,7 +1297,7 @@
   ];
   var RESULTS = ['Pass', 'Fixed', 'Fault'];
   // Saved by the app in Documents\Owl Reports\Health checks.json.
-  var store = { version: 1, roomOwls: {}, weeks: {} };
+  var store = { version: 1, roomOwls: {}, weeks: {}, overnight: {} };
   var week = mondayOf(new Date());
   var saveTimer = null;
 
@@ -1246,6 +1414,7 @@
     }
     roomsLoadedOnce = true;
     if (worse) send('flash');
+    runOvernight();
     render();
     showNextUpdateAsk();  // a meeting may have ended
   }
@@ -1759,6 +1928,7 @@
     state = s;
     if (state.view !== 'manager') page = 'devices';
     if (s.devices && s.devices.length) noteUpdateChanges(hadList ? before : null, s.devices);
+    runOvernight();
     render();
     showNextUpdateAsk();
   }
@@ -1769,6 +1939,7 @@
     after.forEach(function (d) {
       var u = updateFor(d.name);
       if (u && u.phase !== 'failed') { updateAsked[d.name] = true; return; }  // being updated from here already
+      if (tonight(d.name)) { updateAsked[d.name] = true; return; }  // already set to update overnight
       if (!d.online || !d.update) { delete updateAsked[d.name]; return; }  // ask again next time it comes back
       if (updateAsked[d.name]) return;
       updateAsked[d.name] = true;
@@ -1813,7 +1984,7 @@
     if (askingFor || state.view !== 'manager') return;
     while (updateQueue.length) {
       var name = updateQueue.shift(), d = findDevice(name);
-      if (!d || !d.online || !d.update) continue;  // no longer applies
+      if (!d || !d.online || !d.update || tonight(name)) continue;  // no longer applies
       var room = roomOfOwl(name);
       if (callInProgress(room)) { holdForMeeting(name); continue; }  // never during a meeting
       askingFor = name;
@@ -1831,6 +2002,7 @@
         ? 'No meeting is on in ' + short(room) + ' right now. Owl Manager presses Update in the Nest for you and shows how it\u2019s going. The Owl restarts for a few minutes.'
         : 'Owl Manager can\u2019t tell whether a meeting is on: ' + (room ? short(room) + '\u2019s PC hasn\u2019t reported today.' : 'this Owl isn\u2019t in a room yet.') +
           ' Check the room is free first. The Owl restarts for a few minutes.'));
+      $('upTonight').hidden = !canOvernight(name);
       $('upScrim').hidden = false;
       $('upYes').focus();
       send('flash');
@@ -1925,6 +2097,20 @@
     closeUpdateAsk();
     updateOwl(name);
   });
+  $('upTonight').addEventListener('click', function () {
+    var name = askingFor;
+    closeUpdateAsk();
+    if (name) scheduleTonight(name);
+    showNextUpdateAsk();
+  });
+  $('dTonight').addEventListener('click', function () {
+    if (!openName) return;
+    if (tonight(openName)) cancelTonight(openName); else scheduleTonight(openName);
+  });
+  $('dConnect').addEventListener('click', function () {
+    var id = openName && teamViewerId(roomOfOwl(openName));
+    if (id) { send('connect:' + id); toast('Opening TeamViewer\u2026'); }
+  });
   $('upNo').addEventListener('click', function () { closeUpdateAsk(); showNextUpdateAsk(); });
   document.addEventListener('keydown', function (e) {
     if (askingFor && e.key === 'Escape') {
@@ -2015,9 +2201,10 @@
   function loadHealth(text) {
     try {
       var s = JSON.parse(text || '{}');
-      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks };
+      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks, overnight: s.overnight || {} };
       healthLoaded = true;
     } catch (err) { /* keep an empty log rather than lose the screen, and don't save over it */ }
+    runOvernight();
     render();
   }
 

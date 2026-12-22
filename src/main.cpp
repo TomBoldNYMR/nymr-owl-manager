@@ -134,6 +134,7 @@ std::vector<OwlUpdate> g_updates;
 std::wstring g_pressing;       // Owl whose Nest page is loading to press Update
 std::wstring g_pressQueued;    // waiting for a check of the Nest to finish first
 bool g_pressScriptRun = false;
+int g_overnight = 0;           // Owl updates due tonight or running (see SetOvernight)
 
 bool g_keepSignedIn = true;  // Keep me signed in (see KeepSignInCookies)
 
@@ -1946,12 +1947,38 @@ int TestUpdate(const std::wstring& reportPath) {
   return code;
 }
 
+// One-click TeamViewer: opens TeamViewer on this PC, connecting to a room PC's ID.
+// TeamViewer asks for the password itself; the app never handles it.
+void ConnectTeamViewer(const std::wstring& id) {
+  if (id.size() < 6 || id.size() > 10 || id.find_first_not_of(L"0123456789") != std::wstring::npos) return;
+  for (const KNOWNFOLDERID& folder : {FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86}) {
+    PWSTR base = nullptr;
+    std::wstring exe;
+    if (SUCCEEDED(SHGetKnownFolderPath(folder, 0, nullptr, &base)) && base) exe = std::wstring(base) + L"\\TeamViewer\\TeamViewer.exe";
+    CoTaskMemFree(base);
+    if (exe.empty() || GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+    if (reinterpret_cast<INT_PTR>(ShellExecuteW(g_main, L"open", exe.c_str(), (L"-i " + id).c_str(), nullptr, SW_SHOWNORMAL)) <= 32) {
+      Toast(L"TeamViewer couldn't be opened.");
+    }
+    return;
+  }
+  Toast(L"TeamViewer isn't installed on this PC.");
+}
+
+// Overnight Owl updates: while any are due or running, Windows doesn't put this PC to sleep
+// (the screen can still turn off), and closing Owl Manager asks first.
+void SetOvernight(int count) {
+  g_overnight = count;
+  SetThreadExecutionState(count > 0 ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
+}
+
 // Buttons on the app's screen and title bar.
 void HandleUiCommand(const std::wstring& cmd) {
   // Window buttons and "Forget saved password" work before signing in.
   if (cmd == L"min") { ShowWindow(g_main, SW_MINIMIZE); return; }
   if (cmd == L"max") { ShowWindow(g_main, IsZoomed(g_main) ? SW_RESTORE : SW_MAXIMIZE); return; }
   if (cmd == L"close") { PostMessageW(g_main, WM_CLOSE, 0, 0); return; }
+  if (StartsWith(cmd, L"overnight:")) { SetOvernight(_wtoi(cmd.c_str() + 10)); return; }
   if (cmd == L"forgetlogin") { ForgetSavedLogin(); return; }
   // Owl Manager's own updates work whether or not you're signed in to the Nest.
   if (cmd == L"appupdate:install") { StartAppUpdate(); return; }
@@ -1994,6 +2021,8 @@ void HandleUiCommand(const std::wstring& cmd) {
       FLASHWINFO fw = {sizeof(fw), g_main, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0};
       FlashWindowEx(&fw);
     }
+  } else if (StartsWith(cmd, L"connect:")) {
+    ConnectTeamViewer(cmd.substr(8));
   } else if (StartsWith(cmd, L"runcheck:") && cmd.size() < 512) {
     QueueChecks(cmd.substr(9));
   } else if (cmd == L"signout") {
@@ -2272,6 +2301,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       mmi->ptMinTrackSize.y = 520;
       return 0;
     }
+    case WM_CLOSE:
+      if (g_overnight > 0 &&
+          MessageBoxW(hwnd, L"Owl updates are running or due tonight, and they only happen while Owl Manager is open.\n\nClose it anyway?",
+                      L"Owl Manager", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
+        return 0;
+      }
+      break;  // Windows closes the window
     case WM_DESTROY:
       KillTimer(hwnd, kAutoRefreshTimer);
       KillTimer(hwnd, kUpdatePollTimer);
