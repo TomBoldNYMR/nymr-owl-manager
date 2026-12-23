@@ -77,7 +77,7 @@ The record is kept in `Documents\Owl Reports\Health checks.json`.
 ## Installing with Owl Setup
 
 **Owl Setup.exe** is one installer for both kinds of PC. It's built next to `OwlManager.exe`
-and looks like Owl Manager. Double-click it: Windows asks for an administrator once, and it
+and looks like Owl Manager. Double-click it (no need for "Run as administrator"): when you press Install, Windows asks for an administrator once, and it
 installs for everyone who uses the PC. Then choose:
 
 - **Manage Owls** installs Owl Manager in `C:\Program Files\NYMR Owl Manager`, adds it to the
@@ -105,7 +105,7 @@ PC sees the Owls in the Nest, but not the room checks.
 ## Versions
 
 Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
-(now **1.5.1**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+(now **1.5.2**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
 Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
 check update that's the same version or newer than theirs.
 
