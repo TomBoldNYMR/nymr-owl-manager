@@ -34,6 +34,11 @@ version, location and IP address (with Copy), plus:
 - **Connect to <PC> with TeamViewer:** opens TeamViewer on your PC, connecting to the Owl's room
   PC. The ID comes from the room check. TeamViewer asks for the password itself; Owl Manager
   never sees it. The button says so if a meeting is on.
+- **Paired Owl Bar / Paired Owl:** links an Owl Bar to the Owl it works with, one Bar to one Owl.
+  The two then sit together in the table and share a room, so moving one moves the other and the
+  meeting checks before an update cover both. If their names match (OWLTHREE and OWLTHREEBAR), the
+  panel suggests the pair. This link is only in Owl Manager: it doesn't pair the devices
+  themselves or change anything in the Nest.
 - **Open in Nest:** for restarts, settings and anything else. Double-clicking an Owl in the
   table does the same.
 - **Copy details:** copies everything about the Owl, for a ticket or an email.
@@ -105,7 +110,7 @@ PC sees the Owls in the Nest, but not the room checks.
 ## Versions
 
 Owl Manager, the room check and Owl Setup share one version number, in `src/version.h`
-(now **1.5.2**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
+(now **1.6.0**). It shows in each program's Properties, on Owl Manager's purple bar, in Owl
 Setup and in Settings > Apps. Raise it whenever you change anything: room PCs only take a room
 check update that's the same version or newer than theirs.
 
@@ -113,7 +118,7 @@ check update that's the same version or newer than theirs.
 
 Installed copies of Owl Manager check
 [the GitHub releases](https://github.com/TomBoldNYMR/nymr-owl-manager/releases) when they open
-and every 6 hours. When there's a newer version they ask **"Owl Manager 1.6.0 is available"**.
+and every 6 hours. When there's a newer version they ask **"Owl Manager 1.7.0 is available"**.
 **Update now** shows a progress screen saying what's being installed, then closes Owl Manager
 for a moment and opens the new version. It takes about a minute and needs no administrator. Clicking the version on the purple bar checks straight away.
 
@@ -137,7 +142,7 @@ for a moment and opens the new version. It takes about a minute and needs no adm
 2. Only before the first release: `out\build\x64-Release\Release\OwlManager.exe --export-update-key src\release_key.h`
 3. `powershell -ExecutionPolicy Bypass -File tools\release.ps1`: builds and signs, making
    `dist\OwlSetup.exe` and `dist\OwlSetup.exe.sig`.
-4. On GitHub, **Releases > Draft a new release**, tag `v1.6.0` (the new version), write what's
+4. On GitHub, **Releases > Draft a new release**, tag `v1.7.0` (the new version), write what's
    new (Owl Manager shows it), attach both files from `dist`, and **Publish**.
 
 ## Changing the icon
