@@ -1,7 +1,11 @@
 // NYMR Owl Setup
 // One installer for both kinds of PC, styled like Owl Manager (its screen is setup.html in
-// a WebView2). It runs as administrator once (its manifest asks Windows for that) and
-// installs for every user of the PC:
+// a WebView2). The screen runs as the person signed in to Windows; pressing Install or Remove
+// starts a second copy as administrator (--work), which does the work without a window and
+// reports back over a pipe. (Edge can't draw the screen for a different administrator account:
+// it runs as the person signed in, who can't use that account's folders.) Opened with "Run as
+// administrator" under another account, it reopens itself as the person signed in.
+// It installs for every user of the PC:
 //
 //  * Host Owl: a meeting-room PC. Installs NYMR Owl Room Check by running the embedded
 //    OwlRoomCheck.exe --install with the room key and Owl Manager's PC name, which only an
@@ -37,6 +41,8 @@
 #include <shldisp.h>
 #include <shobjidl.h>
 #include <exdisp.h>
+#define SECURITY_WIN32
+#include <security.h>
 #include <netfw.h>
 #include <taskschd.h>
 #include <tlhelp32.h>
@@ -80,6 +86,7 @@ ComPtr<ICoreWebView2> g_web;
 std::wstring g_mode = L"install";  // install, remove-manager, remove-host
 bool g_busy = false;
 bool g_screenReady = false;     // the styled screen is up
+HANDLE g_pipe = nullptr;         // the administrator copy reports here
 bool g_plain = false;           // using plain Windows boxes instead
 std::wstring g_webDataFolder;   // this run's own folder for the styled screen
 
@@ -305,8 +312,18 @@ bool IsRunning(const std::wstring& exePath) {
 void Post(const std::wstring& json) {
   PostMessageW(g_main, WM_APP_POST, 0, reinterpret_cast<LPARAM>(new std::wstring(json)));
 }
+
+// The administrator copy sends each message as one pipe write: a letter for what it is, then
+// its parts, separated by character 31. If the screen has gone, the work still finishes.
+bool ToPipe(const std::wstring& message) {
+  if (!g_pipe) return false;
+  DWORD n = 0;
+  WriteFile(g_pipe, message.data(), static_cast<DWORD>(message.size() * sizeof(wchar_t)), &n, nullptr);
+  return true;
+}
+
 void Step(const std::wstring& text) {
-  if (g_plain) {
+  if (ToPipe(L"s\x1f" + text)) return;  if (g_plain) {
     std::lock_guard<std::mutex> hold(g_state.lock);
     g_state.step = text;
     return;
@@ -314,6 +331,7 @@ void Step(const std::wstring& text) {
   Post(L"{\"type\":\"step\",\"text\":" + Json(text) + L"}");
 }
 void Log(const std::wstring& text) {
+  if (ToPipe(L"l\x1f" + text)) return;
   if (g_plain) {
     std::lock_guard<std::mutex> hold(g_state.lock);
     g_state.log += text + L"\n";
@@ -322,6 +340,7 @@ void Log(const std::wstring& text) {
   Post(L"{\"type\":\"log\",\"text\":" + Json(text) + L"}");
 }
 void Done(bool ok, const std::wstring& title, const std::wstring& message, bool open = false) {
+  if (ToPipe(std::wstring(L"d\x1f") + (ok ? L"1" : L"0") + (open ? L"1" : L"0") + L"\x1f" + title + L"\x1f" + message)) return;
   if (g_plain) {
     std::lock_guard<std::mutex> hold(g_state.lock);
     g_state.title = title;
@@ -420,7 +439,7 @@ std::wstring DesktopLink() { return KnownFolder(FOLDERID_PublicDesktop) + L"\\NY
 // Starts Owl Manager as the person signed in to Windows, not as the administrator this
 // setup runs as (their Owl Manager keeps its keys and reports in their own account). It
 // asks the desktop (Explorer) to start it.
-bool OpenAsDesktopUser(const std::wstring& exe) {
+bool OpenAsDesktopUser(const std::wstring& exe, const std::wstring& arguments = L"") {
   ComPtr<IShellWindows> windows;
   if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&windows)))) return false;
   VARIANT empty = {};
@@ -440,8 +459,13 @@ bool OpenAsDesktopUser(const std::wstring& exe) {
     return false;
   }
   BSTR file = SysAllocString(exe.c_str());
-  VARIANT none = {};
-  const HRESULT hr = shell->ShellExecute(file, none, none, none, none);
+  VARIANT none = {}, args = {};
+  if (!arguments.empty()) {
+    args.vt = VT_BSTR;
+    args.bstrVal = SysAllocString(arguments.c_str());
+  }
+  const HRESULT hr = shell->ShellExecute(file, args, none, none, none);
+  VariantClear(&args);
   SysFreeString(file);
   return SUCCEEDED(hr);
 }
@@ -979,13 +1003,156 @@ int ApplyUpdate() {
   return 0;
 }
 
+void DoWork(const std::wstring& cmd) {
+  if (cmd.rfind(L"install:manage:", 0) == 0) InstallManager(cmd.back() == L'1');
+  else if (cmd.rfind(L"install:host:", 0) == 0) InstallHost(cmd.substr(13));
+  else if (cmd == L"remove:manager") RemoveManager();
+  else if (cmd == L"remove:host") RemoveHost();
+}
+
+// ---------------------------------------------------------------- the administrator copy
+
+bool IsElevated() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  TOKEN_ELEVATION e = {};
+  DWORD n = 0;
+  const bool ok = GetTokenInformation(token, TokenElevation, &e, sizeof(e), &n) && e.TokenIsElevated;
+  CloseHandle(token);
+  return ok;
+}
+
+// Is this running as a different account from the person signed in to Windows?
+bool IsOtherAccount() {
+  auto session = [](WTS_INFO_CLASS what) {
+    LPWSTR p = nullptr;
+    DWORD n = 0;
+    std::wstring v;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, what, &p, &n) && p) v = p;
+    if (p) WTSFreeMemory(p);
+    return v;
+  };
+  const std::wstring user = session(WTSUserName), domain = session(WTSDomainName);
+  wchar_t me[512];
+  ULONG n = static_cast<ULONG>(std::size(me));
+  if (user.empty() || !GetUserNameExW(NameSamCompatible, me, &n)) return false;
+  return _wcsicmp(me, (domain + L"\\" + user).c_str()) != 0;
+}
+
+const wchar_t kPipePrefix[] = L"\\\\.\\pipe\\NYMR-Owl-Setup-";
+
+// Runs in the administrator copy: does the work, reporting to the screen's pipe.
+int WorkForScreen(const std::wstring& cmd, const std::wstring& pipe) {
+  if (pipe.rfind(kPipePrefix, 0) != 0) return 2;
+  g_pipe = CreateFileW(pipe.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+  if (g_pipe == INVALID_HANDLE_VALUE) {
+    g_pipe = nullptr;
+    return 3;
+  }
+  std::thread([cmd] {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    DoWork(cmd);
+    CoUninitialize();
+  }).join();
+  FlushFileBuffers(g_pipe);
+  CloseHandle(g_pipe);
+  g_pipe = nullptr;
+  return 0;
+}
+
+// Waits for a pipe operation; false if it failed or the administrator copy ended first.
+bool WaitPipe(HANDLE pipe, OVERLAPPED& o, HANDLE process, DWORD& got) {
+  HANDLE waits[] = {o.hEvent, process};
+  if (WaitForMultipleObjects(process ? 2 : 1, waits, FALSE, process ? INFINITE : 60000) != WAIT_OBJECT_0) {
+    // It ended (or never came): give anything already sent a moment to arrive.
+    if (WaitForSingleObject(o.hEvent, 500) != WAIT_OBJECT_0) {
+      CancelIoEx(pipe, &o);
+      GetOverlappedResult(pipe, &o, &got, TRUE);
+      return false;
+    }
+  }
+  return GetOverlappedResult(pipe, &o, &got, TRUE) != FALSE;
+}
+
+// Runs in the screen: starts the administrator copy and passes on what it reports.
+void WorkAsAdministrator(const std::wstring& cmd) {
+  Step(L"Waiting for an administrator to sign in");
+  GUID id = {};
+  wchar_t guid[64] = L"";
+  if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, guid, static_cast<int>(std::size(guid)))) {
+    Done(false, L"Couldn't start", L"Windows couldn't start the administrator part of Owl Setup. Nothing was changed.");
+    return;
+  }
+  const std::wstring name = std::wstring(kPipePrefix) + guid;
+  HANDLE pipe = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, 65536, 0, nullptr);
+  if (pipe == INVALID_HANDLE_VALUE) {
+    Done(false, L"Couldn't start", L"Owl Setup couldn't get ready: " + ErrorText(GetLastError()) + L". Nothing was changed.");
+    return;
+  }
+  const std::wstring self = SelfPath(), args = L"--work " + Quote(cmd) + L" --pipe " + Quote(name);
+  SHELLEXECUTEINFOW x = {sizeof(x)};
+  x.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+  x.hwnd = g_main;
+#ifndef OWL_TEST_NO_ELEVATE
+  x.lpVerb = L"runas";
+#endif
+  x.lpFile = self.c_str();
+  x.lpParameters = args.c_str();
+  x.nShow = SW_HIDE;
+  if (!ShellExecuteExW(&x)) {
+    const DWORD e = GetLastError();
+    CloseHandle(pipe);
+    if (e == ERROR_CANCELLED) {
+      Done(false, L"An administrator is needed", L"The administrator sign-in was cancelled, so nothing was changed. Press Back to try again.");
+    } else {
+      Done(false, L"Couldn't start", L"Windows couldn't start the administrator part of Owl Setup: " + ErrorText(e) + L". Nothing was changed.");
+    }
+    return;
+  }
+  OVERLAPPED o = {};
+  o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  DWORD got = 0;
+  bool connected = ConnectNamedPipe(pipe, &o) != FALSE, finished = false;
+  if (!connected) {
+    const DWORD e = GetLastError();
+    connected = e == ERROR_PIPE_CONNECTED || (e == ERROR_IO_PENDING && WaitPipe(pipe, o, x.hProcess, got));
+  }
+  std::vector<wchar_t> buf(32768);
+  while (connected && !finished) {
+    ResetEvent(o.hEvent);
+    got = 0;
+    if (!ReadFile(pipe, buf.data(), static_cast<DWORD>(buf.size() * sizeof(wchar_t)), nullptr, &o) && GetLastError() != ERROR_IO_PENDING) break;
+    if (!WaitPipe(pipe, o, x.hProcess, got)) break;
+    const std::wstring line(buf.data(), got / sizeof(wchar_t));
+    if (line.size() < 2) continue;
+    const std::wstring rest = line.substr(2);
+    if (line[0] == L's') {
+      Step(rest);
+    } else if (line[0] == L'l') {
+      Log(rest);
+    } else if (line[0] == L'd' && rest.size() >= 3) {
+      const size_t cut = rest.find(L'\x1f', 3);
+      if (cut == std::wstring::npos) continue;
+      Done(rest[0] == L'1', rest.substr(3, cut - 3), rest.substr(cut + 1), rest[1] == L'1');
+      finished = true;
+    }
+  }
+  if (!finished) {
+    Done(false, connected ? L"Owl Setup stopped before it finished" : L"Couldn't start the administrator part",
+         connected ? L"The administrator part ended early. Security software may have stopped it. Press Back to try again."
+                   : L"It didn't answer. Security software may have stopped it. Press Back to try again.");
+  }
+  CloseHandle(o.hEvent);
+  CloseHandle(pipe);
+  if (x.hProcess) CloseHandle(x.hProcess);
+}
+
 void RunWork(std::wstring cmd) {
   std::thread([cmd] {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (cmd.rfind(L"install:manage:", 0) == 0) InstallManager(cmd.back() == L'1');
-    else if (cmd.rfind(L"install:host:", 0) == 0) InstallHost(cmd.substr(13));
-    else if (cmd == L"remove:manager") RemoveManager();
-    else if (cmd == L"remove:host") RemoveHost();
+    if (IsElevated()) DoWork(cmd);
+    else WorkAsAdministrator(cmd);
     CoUninitialize();
     PostMessageW(g_main, WM_APP_POST, 1, 0);  // finished
   }).detach();
@@ -993,7 +1160,7 @@ void RunWork(std::wstring cmd) {
 
 void OpenManager() {
   const std::wstring exe = ManagerDir() + L"\\OwlManager.exe";
-  if (!OpenAsDesktopUser(exe)) ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  if (!IsElevated() || !OpenAsDesktopUser(exe)) ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void OnCommand(const std::wstring& cmd) {
@@ -1332,11 +1499,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
 
   int argc = 0;
   wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-  bool selfUpdate = false, applyUpdate = false;
+  bool selfUpdate = false, applyUpdate = false, reopened = false;
+  std::wstring workCmd, pipe;
   for (int i = 1; i < argc; ++i) {
     if (i + 1 < argc && _wcsicmp(argv[i], L"--remove") == 0) {
       g_mode = _wcsicmp(argv[i + 1], L"host") == 0 ? L"remove-host" : L"remove-manager";
     }
+    if (i + 1 < argc && _wcsicmp(argv[i], L"--work") == 0) workCmd = argv[i + 1];
+    if (i + 1 < argc && _wcsicmp(argv[i], L"--pipe") == 0) pipe = argv[i + 1];
+    if (_wcsicmp(argv[i], L"--reopened") == 0) reopened = true;
     if (_wcsicmp(argv[i], L"--plain") == 0) g_plain = true;
     if (_wcsicmp(argv[i], L"--self-update") == 0) selfUpdate = true;
     if (_wcsicmp(argv[i], L"--apply-update") == 0) applyUpdate = true;
@@ -1349,6 +1520,25 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
     const int code = selfUpdate ? SelfUpdate() : ApplyUpdate();
     CoUninitialize();
     return code;
+  }
+
+  // The administrator copy the screen starts: no window.
+  if (!workCmd.empty()) {
+    const int code = WorkForScreen(workCmd, pipe);
+    CoUninitialize();
+    return code;
+  }
+
+  // Opened with "Run as administrator" under another account: the screen has to run as the
+  // person signed in (see the top of this file), so open it again as them. If that can't be
+  // done, plain boxes work under any account.
+  if (!g_plain && !reopened && IsElevated() && IsOtherAccount()) {
+    const std::wstring args = std::wstring(L"--reopened") + (g_mode == L"install" ? L"" : g_mode == L"remove-host" ? L" --remove host" : L" --remove manager");
+    if (OpenAsDesktopUser(SelfPath(), args)) {
+      CoUninitialize();
+      return 0;
+    }
+    g_plain = true;
   }
 
   // Only one Owl Setup at a time.

@@ -2,7 +2,7 @@
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="NYMR.OwlSetup" version="1.0.0.0"/>
   <description>NYMR Owl Setup</description>
-  <!-- "Run as administrator" comes from the linker (/MANIFESTUAC in CMakeLists.txt). -->
+  <!-- The run level (as whoever opened it) comes from the linker (/MANIFESTUAC in CMakeLists.txt). -->
   <dependency>
     <dependentAssembly>
       <!-- The plain screens (task dialogs) need Windows' newer common controls. -->
