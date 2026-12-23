@@ -276,6 +276,15 @@
   .dsec .btn { margin-left: auto; }
   .roompick { display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; }
   .roompick select { flex: 1; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; user-select: auto; }
+  .partner { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 0 0 8px; }
+  .partner b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .partner .btn { margin-left: auto; flex: none; }
+  .name .who { min-width: 0; flex: 1; }
+  .name .who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name .who small { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.3; }
+  tr.paired-bar .name { padding-left: 18px; position: relative; }
+  tr.paired-bar .name::before { content: ''; position: absolute; left: 6px; top: -14px; bottom: 50%; width: 9px;
+    border-left: 2px solid #c9c9ee; border-bottom: 2px solid #c9c9ee; border-bottom-left-radius: 7px; }
   .notice .btn { margin-left: auto; flex: none; align-self: center; }
   .rc { list-style: none; margin: 6px 0 0; padding: 0; }
   .rc li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: start; }
@@ -672,6 +681,7 @@
       <div id="dNotice"></div>
       <div id="dProgress"></div>
       <dl id="dList"></dl>
+      <div id="dPair"></div>
       <div id="dRoom"></div>
     </div>
     <div class="drawer-actions">
@@ -854,7 +864,7 @@
     if (query) {
       var q = query.toLowerCase();
       list = list.filter(function (d) {
-        return [d.name, d.status, pcStateFor(d.name).label, d.type, d.serial, d.software, roomOfOwl(d.name) || '', d.ip]
+        return [d.name, partnerOf(d.name) || '', d.status, pcStateFor(d.name).label, d.type, d.serial, d.software, roomOfOwl(d.name) || '', d.ip]
           .join(' ').toLowerCase().indexOf(q) >= 0 || (q === 'update' && d.update);
       });
     }
@@ -870,7 +880,17 @@
         return r * sortDir || a.name.localeCompare(b.name);
       });
     }
-    return list;
+    return keepPairs(list);
+  }
+  // Puts each Owl Bar straight under its Owl, where the first of the two would have been.
+  function keepPairs(list) {
+    var out = [], done = {};
+    list.forEach(function (d) {
+      if (done[d.name]) return;
+      var other = partnerOf(d.name), p = other && list.filter(function (x) { return x.name === other; })[0];
+      (p ? (isBar(d) ? [p, d] : [d, p]) : [d]).forEach(function (x) { done[x.name] = true; out.push(x); });
+    });
+    return out;
   }
 
   function renderHeader() {
@@ -984,8 +1004,9 @@
       return;
     }
 
-    list.forEach(function (d) {
-      var tr = el('tr', 'device' + (d.name === openName ? ' selected' : ''));
+    list.forEach(function (d, row) {
+      var mate = partnerOf(d.name), under = mate && isBar(d) && row > 0 && list[row - 1].name === mate;
+      var tr = el('tr', 'device' + (d.name === openName ? ' selected' : '') + (under ? ' paired-bar' : ''));
       tr.tabIndex = 0;
       tr.title = 'Click for details \u00b7 double-click to open ' + d.name + ' in the Nest';
       tr.addEventListener('click', function () { openDrawer(d.name); });
@@ -997,7 +1018,13 @@
       var thumb = el('div', 'thumb');
       thumb.innerHTML = thumbFor(d.type);
       name.appendChild(thumb);
-      name.appendChild(el('span', '', d.name));
+      var who = el('div', 'who');
+      who.appendChild(el('span', '', d.name));
+      if (mate) {
+        who.appendChild(el('small', '', 'With ' + mate));
+        who.title = d.name + ' is paired with ' + mate;
+      }
+      name.appendChild(who);
       nameTd.appendChild(name);
       tr.appendChild(nameTd);
 
@@ -1258,6 +1285,96 @@
     }
     return null;
   }
+
+  // ---------- Owl Bars paired with Owls ----------
+  // store.links: Owl Bar name -> Owl name, one to one. A pair shares a room.
+  function isBar(d) { return (d.type || '').toLowerCase().indexOf('bar') >= 0; }
+  function partnerOf(name) {
+    if (own(store.links, name)) return store.links[name];
+    for (var bar in store.links) if (own(store.links, bar) && store.links[bar] === name) return bar;
+    return null;
+  }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  // Moves an Owl, and whatever it's paired with, to a room ('' for none).
+  function putInRoom(name, room) {
+    var names = [name], mate = partnerOf(name);
+    if (mate) names.push(mate);
+    names.forEach(function (n) { if (room) delete store.noAuto[n]; else store.noAuto[n] = true; });  // left out on purpose
+    ROOMS.forEach(function (x) {
+      var list = (store.roomOwls[x] || []).filter(function (n) { return names.indexOf(n) < 0; });
+      store.roomOwls[x] = x === room ? list.concat(names) : list;
+    });
+  }
+  function unpair(name) {
+    var mate = partnerOf(name);
+    if (mate) delete store.links[own(store.links, name) ? name : mate];
+    return mate;
+  }
+  function pair(bar, owl) {
+    var room = roomOfOwl(owl) || roomOfOwl(bar);
+    unpair(bar);
+    unpair(owl);
+    store.links[bar] = owl;
+    if (room) putInRoom(owl, room);
+    saveStore();
+    toast(bar + ' is paired with ' + owl + (room ? ' in ' + short(room) : ''));
+    render();
+  }
+  function plainName(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+  function renderPair(d) {
+    var box = $('dPair'), bar = isBar(d), mate = partnerOf(d.name);
+    box.textContent = '';
+    var others = (state.devices || []).filter(function (x) { return isBar(x) !== bar; });
+    if (!others.length && !mate) return;
+    box.appendChild(el('div', 'dsec', bar ? 'Paired Owl' : 'Paired Owl Bar'));
+    var row = el('div', 'roompick'), sel = el('select');
+    sel.id = 'dPairPick';
+    sel.setAttribute('aria-label', bar ? 'Paired Owl' : 'Paired Owl Bar');
+    sel.appendChild(new Option('Not paired', ''));
+    others.forEach(function (x) {
+      var taken = partnerOf(x.name);
+      sel.appendChild(new Option(x.name + (taken && taken !== d.name ? ' (now with ' + taken + ')' : ''), x.name));
+    });
+    if (mate && !findDevice(mate)) sel.appendChild(new Option(mate + ' (not in the Nest)', mate));
+    sel.value = mate || '';
+    sel.addEventListener('change', function () {
+      if (sel.value) { pair(bar ? d.name : sel.value, bar ? sel.value : d.name); return; }
+      var was = unpair(d.name);
+      saveStore();
+      toast(d.name + ' and ' + was + ' are no longer paired');
+      render();
+    });
+    row.appendChild(sel);
+    box.appendChild(row);
+
+    var m = mate && findDevice(mate);
+    if (m) {
+      var line = el('div', 'partner');
+      line.appendChild(pillFor(m));
+      line.appendChild(el('b', '', m.name));
+      var view = el('button', 'btn small-btn', 'View');
+      view.title = 'Show ' + m.name;
+      view.addEventListener('click', function () { openName = m.name; render(); $('drawer').querySelector('.drawer-body').scrollTop = 0; $('dClose').focus(); });
+      line.appendChild(view);
+      box.appendChild(line);
+    } else if (!mate) {
+      // Suggest the one with the same name, ignoring "Bar" (OWLTHREE and OWLTHREEBAR).
+      var key = plainName(d.name).replace('BAR', '');
+      var hits = others.filter(function (x) { return !partnerOf(x.name) && plainName(x.name).replace('BAR', '') === key; });
+      if (hits.length === 1) {
+        var hint = el('div', 'notice amber');
+        hint.appendChild(el('span', '', 'This looks like it goes with ' + hits[0].name + '.'));
+        var use = el('button', 'btn small-btn', 'Pair them');
+        use.addEventListener('click', function () { pair(bar ? d.name : hits[0].name, bar ? hits[0].name : d.name); });
+        hint.appendChild(use);
+        box.appendChild(hint);
+      } else {
+        box.appendChild(el('div', 'small', 'Pairs sit together in the list and share a room.'));
+      }
+    }
+  }
+
   function runChecks(pc, keys) {
     var p = pendingChecks[pc] = pendingChecks[pc] || {};
     keys.forEach(function (k) { p[k] = Date.now(); });
@@ -1299,14 +1416,11 @@
     ROOMS.forEach(function (r) { sel.appendChild(new Option(r, r)); });
     sel.value = room || '';
     function setRoom(r) {
-      if (r) delete store.noAuto[d.name]; else store.noAuto[d.name] = true;  // left out on purpose
-      ROOMS.forEach(function (x) {
-        var list = (store.roomOwls[x] || []).filter(function (n) { return n !== d.name; });
-        if (x === r) list.push(d.name);
-        store.roomOwls[x] = list;
-      });
+      putInRoom(d.name, r);
       saveStore();
-      renderDrawer();
+      var mate = partnerOf(d.name);
+      if (mate) toast(mate + ' moved with it');
+      render();
     }
     sel.addEventListener('change', function () { setRoom(sel.value); });
     pickRow.appendChild(sel);
@@ -1411,6 +1525,11 @@
       n.appendChild(el('div', 'notice amber', 'A software update is waiting (now on ' + (d.software || 'unknown') + ').'));
     }
 
+    var mate = partnerOf(d.name), m = mate && findDevice(mate);
+    if (m && d.online && !m.online && !isActive(updateFor(mate))) {
+      n.appendChild(el('div', 'notice red', mate + ', which is paired with it, is offline.'));
+    }
+
     var dl = $('dList');
     dl.textContent = '';
     var pcs = pcStateFor(d.name);
@@ -1458,6 +1577,7 @@
       ? 'A meeting is on in ' + roomOfOwl(d.name) + ' (' + (call.app || 'camera in use') + ' since ' + call.start +
         '). Owls are never updated during a meeting; Owl Manager asks you again once it ends.'
       : 'Owl Manager presses Update in the Nest for you and shows how it\u2019s going here. The Owl restarts for a few minutes while it updates.';
+    renderPair(d);
     renderRoomChecks(d);
   }
 
@@ -1476,7 +1596,7 @@
   var EYE_CHECKS = [['paired', 'Owl Bar and Owl 4+ paired'], ['call', 'Test call looked and sounded right'], ['card', 'Guidance card is there']];
   var RESULTS = ['Pass', 'Fixed', 'Fault'];
   // Saved by the app in Documents\Owl Reports\Health checks.json.
-  var store = { version: 1, roomOwls: {}, weeks: {}, overnight: {}, noAuto: {} };
+  var store = { version: 1, roomOwls: {}, weeks: {}, overnight: {}, noAuto: {}, links: {} };
   var week = mondayOf(new Date());
   var saveTimer = null;
 
@@ -1759,7 +1879,7 @@
         return pc && (pc === name || pc === base);
       });
       if (hits.length !== 1) return;
-      (store.roomOwls[hits[0]] = store.roomOwls[hits[0]] || []).push(d.name);
+      putInRoom(d.name, hits[0]);
       toast(d.name + ' matched to ' + short(hits[0]) + ' by its PC\u2019s name');
     });
   }
@@ -2561,6 +2681,7 @@
     var lines = [d.name, 'Status: ' + d.status, 'PC: ' + pcStateFor(d.name).label, 'Type: ' + d.type, 'Serial: ' + d.serial,
           'Software: ' + d.software + (d.update ? ' (update available)' : ''),
           'Location: ' + (roomOfOwl(d.name) || 'not set')];
+    if (partnerOf(d.name)) lines.push('Paired with: ' + partnerOf(d.name));
     if (state.admin && d.ip) lines.push('IP: ' + d.ip);
     copy(lines.join('\r\n'), 'Details');
   });
@@ -2597,7 +2718,7 @@
   function loadHealth(text) {
     try {
       var s = JSON.parse(text || '{}');
-      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks, overnight: s.overnight || {}, noAuto: s.noAuto || {} };
+      if (s && typeof s === 'object' && s.weeks) store = { version: 1, roomOwls: s.roomOwls || {}, weeks: s.weeks, overnight: s.overnight || {}, noAuto: s.noAuto || {}, links: s.links || {} };
       healthLoaded = true;
     } catch (err) { /* keep an empty log rather than lose the screen, and don't save over it */ }
     runOvernight();
